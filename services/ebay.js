@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { getServerConfig } from './serverConfig';
 
 const PROXY_PORT = 4000;
 
@@ -13,36 +14,45 @@ const getProxyHost = () => {
 const configuredProxyUrl = Constants.expoConfig?.extra?.ebayProxyUrl || '';
 const inventoryUrl = (process.env.EXPO_PUBLIC_INVENTORY_URL || '').trim().replace(/\/+$/, '');
 
-// The inventory server also hosts the eBay proxy routes, so use the same
-// address. Fall back to the dev machine for older setups.
+// The inventory server also hosts the eBay proxy routes. This is only a
+// fallback; the configured server address wins (see getEbayProxyUrl).
 export const EBAY_PROXY_URL =
   inventoryUrl || (__DEV__ ? `http://${getProxyHost()}:${PROXY_PORT}` : configuredProxyUrl);
 
-const ensureProxyConfigured = () => {
-  if (!EBAY_PROXY_URL) {
-    throw new Error(
-      'eBay proxy URL is not configured. Set EXPO_PUBLIC_INVENTORY_URL in .env.'
-    );
+// Resolve at call time, not at module load: the user can switch the server
+// address in Settings (LAN IP -> tailnet IP -> HTTPS) and eBay calls must
+// follow, instead of using the address baked into the bundle by .env.
+export const getEbayProxyUrl = async () => {
+  try {
+    const { url } = await getServerConfig();
+    const trimmed = (url || '').trim().replace(/\/+$/, '');
+    if (trimmed) return trimmed;
+  } catch {
+    // fall through to the build-time default
   }
+  if (!EBAY_PROXY_URL) {
+    throw new Error('eBay proxy URL is not configured. Set the server address in Settings.');
+  }
+  return EBAY_PROXY_URL;
 };
 
 export const getEbayListings = async () => {
-  ensureProxyConfigured();
-  const res = await fetch(`${EBAY_PROXY_URL}/api/ebay/listings`);
+  const base = await getEbayProxyUrl();
+  const res = await fetch(`${base}/api/ebay/listings`);
   if (!res.ok) throw new Error('Failed to fetch listings');
   return res.json();
 };
 
 export const getEbayItem = async (itemId) => {
-  ensureProxyConfigured();
-  const res = await fetch(`${EBAY_PROXY_URL}/api/ebay/item/${itemId}`);
+  const base = await getEbayProxyUrl();
+  const res = await fetch(`${base}/api/ebay/item/${itemId}`);
   if (!res.ok) throw new Error('Failed to fetch item');
   return res.json();
 };
 
 export const reviseEbayInventory = async (itemId, quantity) => {
-  ensureProxyConfigured();
-  const res = await fetch(`${EBAY_PROXY_URL}/api/ebay/revise`, {
+  const base = await getEbayProxyUrl();
+  const res = await fetch(`${base}/api/ebay/revise`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ itemId, quantity }),
@@ -52,8 +62,8 @@ export const reviseEbayInventory = async (itemId, quantity) => {
 };
 
 export const getEbayOrders = async () => {
-  ensureProxyConfigured();
-  const url = `${EBAY_PROXY_URL}/api/ebay/orders`;
+  const base = await getEbayProxyUrl();
+  const url = `${base}/api/ebay/orders`;
   const res = await fetch(url);
   const contentType = res.headers.get('content-type') || 'unknown content type';
   const body = await res.text();

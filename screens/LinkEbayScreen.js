@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Button, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EBAY_PROXY_URL, getEbayListings } from '../services/ebay';
+import { getEbayListings } from '../services/ebay';
 import { linkItemToEbay } from '../services/inventoryRepo';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -19,7 +19,7 @@ export default function LinkEbayScreen({ route, navigation }) {
       const res = await getEbayListings();
       setListings(res.listings || []);
     } catch {
-      Alert.alert('Error', `Make sure ebay-proxy is reachable at ${EBAY_PROXY_URL}`);
+      Alert.alert('Error', 'Could not reach the eBay proxy. Check the server address in Settings.');
     } finally {
       setLoading(false);
     }
