@@ -26,14 +26,34 @@ All four are `enabled` and `Restart=always`: a reboot brings everything back.
 
 From any device signed into the tailnet:
 
+- **Everything over HTTPS (preferred):** `https://orangepi5-plus.tail0ab41a.ts.net`
+  - Web app at `/`, API at `/api/...`, photos at `/uploads/...` (one origin, so no
+    CORS and camera/barcode works).
+  - In the app set the server URL to exactly `https://orangepi5-plus.tail0ab41a.ts.net`.
 - Phone app (Expo Go): `exp://100.74.162.33:8081`
-- Inventory web app: `http://100.74.162.33:8081` (set server URL in-app to
-  `http://100.74.162.33:4000`)
+- Inventory web app (no proxy): `http://100.74.162.33:8081` — set server URL to
+  `http://100.74.162.33:4000`
 - Inventory API: `http://100.74.162.33:4000` (`/health` for a check)
 - OpenCode: `http://100.74.162.33:4096`
 
 At home on the same Wi-Fi, `192.168.0.113` works in place of `100.74.162.33`
 (`:8081`, `:4000`), except for OpenCode, which is tailnet-only.
+
+**HTTPS via `tailscale serve`** (config lives in tailscaled state, survives reboot;
+`tailscale serve reset` removes it):
+
+```
+/        → http://127.0.0.1:8081
+/api     → http://127.0.0.1:4000/api
+/uploads → http://127.0.0.1:4000/uploads
+```
+
+`--set-path` **strips** the prefix before proxying, which is why the targets repeat
+`/api` and `/uploads` — without that, `/api/inventory/health` arrives at the
+server as `/inventory/health` and 404s. Certificates come from Tailscale
+(Let's Encrypt), which requires "HTTPS Certificates" enabled in the admin
+console. `server.js` sets `trust proxy: 'loopback'` so photo URLs are generated
+as `https://` (otherwise they are mixed content and blocked).
 
 **Credentials**
 
