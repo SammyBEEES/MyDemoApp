@@ -39,16 +39,20 @@ need_root() {
 }
 
 check_syntax() {
-  local file failed=0
+  local file failed=0 errfile
+  # mktemp, not a fixed path: a stale /tmp file owned by another user is
+  # unwritable when this script runs as root (fs.protected_regular).
+  errfile="$(mktemp "${TMPDIR:-/tmp}/deploy-syntax.XXXXXX")"
   shopt -s nullglob
   for file in "$SRC_DIR"/*.js; do
-    if ! node --check "$file" 2>/tmp/deploy-syntax-err; then
+    if ! node --check "$file" 2>"$errfile"; then
       printf 'syntax error in %s:\n' "$(basename "$file")" >&2
-      cat /tmp/deploy-syntax-err >&2
+      cat "$errfile" >&2
       failed=1
     fi
   done
   shopt -u nullglob
+  rm -f "$errfile"
   [[ $failed -eq 0 ]] || die "fix the syntax errors above; nothing was deployed"
 }
 
