@@ -13,10 +13,19 @@ let cached = null;
 const trimUrl = (url) => (url || '').trim().replace(/\/+$/, '');
 
 export const getDefaultServerUrl = () => {
-  if (ENV_URL) return trimUrl(ENV_URL);
+  // On web the page origin tells us exactly how this app was reached. The
+  // tailscale-serve proxy serves both the app and /api from one HTTPS origin,
+  // so any other scheme/port would be blocked as mixed content.
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
+    const { protocol, hostname } = window.location;
+    return protocol === 'https:' ? `https://${hostname}` : `http://${hostname}:4000`;
+  }
+  // In Expo Go, hostUri is the dev server we actually connected through, which
+  // follows the LAN/tailnet address instead of a build-time constant.
   const hostUri = Constants.expoConfig?.hostUri;
   const host = hostUri ? hostUri.split(':')[0] : '';
   if (host) return `http://${host}:4000`;
+  if (ENV_URL) return trimUrl(ENV_URL);
   return Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 };
 
