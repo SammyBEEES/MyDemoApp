@@ -6,6 +6,10 @@ import { parseStringPromise, Builder } from 'xml2js';
 import { createInventoryRouter, UPLOAD_DIR } from './inventory.js';
 
 const app = express();
+// Behind `tailscale serve` (a loopback proxy) the TLS-terminated request arrives
+// over plain HTTP, but X-Forwarded-Proto says https. Trust only loopback so
+// photo URLs are generated as https and don't get blocked as mixed content.
+app.set('trust proxy', 'loopback');
 const allowedOrigins = (
   process.env.PROXY_ALLOWED_ORIGINS || 'http://localhost:8081,http://localhost:19006'
 )
