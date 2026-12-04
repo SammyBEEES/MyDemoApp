@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, Button, Alert } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, Button } from 'react-native';
+import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getEbayListings } from '../services/ebay';
 import { linkItemToEbay } from '../services/inventoryRepo';

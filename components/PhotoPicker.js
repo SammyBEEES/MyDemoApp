@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { View, Text, Image, Button, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Text, Image, Button, Pressable, StyleSheet } from 'react-native';
+import { Alert } from '../services/alert';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../theme/ThemeProvider';
 

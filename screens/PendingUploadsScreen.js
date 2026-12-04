@@ -1,14 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  Button,
-  StyleSheet,
-  Alert,
-  Image,
-} from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, Button, StyleSheet, Image } from 'react-native';
+import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { loadPendingUploads } from '../services/offlineQueue';

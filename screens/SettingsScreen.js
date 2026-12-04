@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Button, Alert } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Button } from 'react-native';
+import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useServer } from '../contexts/ServerContext';
 import { testServerConnection } from '../services/inventoryApi';

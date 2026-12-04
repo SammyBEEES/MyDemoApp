@@ -1,18 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  SectionList,
-  TouchableOpacity,
-  Image,
-  Button,
-  StyleSheet,
-  Alert,
-  Modal,
-  TextInput,
-  ScrollView,
-} from 'react-native';
+import { View, Text, FlatList, SectionList, TouchableOpacity, Image, Button, StyleSheet, Modal, TextInput, ScrollView } from 'react-native';
+import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';

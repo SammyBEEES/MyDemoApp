@@ -1,17 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  Button,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Alert,
-  Pressable,
-  Modal,
-  FlatList,
-} from 'react-native';
+  View, Text, TextInput, Button, Image, ScrollView, StyleSheet, Pressable, Modal, FlatList } from 'react-native';
+import { Alert } from '../services/alert';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
