@@ -1,378 +1,229 @@
-import { Platform } from 'react-native';
-import { getDB, generateId } from '../db/init';
-import {
-  webGetAllBoxes,
-  webAddBox,
-  webGetBoxById,
-  webGetItemsByBoxId,
-  webGetItemsByShippingStatus,
-  webGetAllItems,
-  webAddItem,
-  webGetItemById,
-  webUpdateItem,
-  webDeleteItem,
-  webLinkItemToEbay,
-  webAddPurchase,
-  webGetPurchases,
-  webGetPurchasesByItemId,
-} from './webStore';
+import { apiRequest, isQueueableError } from './inventoryApi';
+import { readCache, writeCache } from './inventoryCache';
+import { loadPendingUploads } from './offlineQueue';
 
-const now = () => Date.now();
+const INVENTORY = '/api/inventory';
+const encode = (value) => encodeURIComponent(value);
+
+const byCreatedDesc = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
+
+const readThrough = async (key, loader) => {
+  try {
+    const data = await loader();
+    await writeCache(key, data);
+    return data;
+  } catch (error) {
+    if (!isQueueableError(error)) throw error;
+    const cached = await readCache(key);
+    return Array.isArray(cached) ? cached : [];
+  }
+};
+
+const pendingItemObjects = (pending) =>
+  pending
+    .filter((entry) => entry.kind === 'item')
+    .map((entry) => ({
+      ...entry.payload,
+      id: entry.id,
+      imageUri: entry.photo || null,
+      pending: true,
+      createdAt: entry.createdAt,
+      updatedAt: entry.createdAt,
+      shippingStatus: entry.payload.shippingStatus || 'pending',
+    }));
+
+const pendingBoxObjects = (pending) =>
+  pending
+    .filter((entry) => entry.kind === 'box')
+    .map((entry) => ({
+      ...entry.payload,
+      id: entry.id,
+      pending: true,
+      createdAt: entry.createdAt,
+      updatedAt: entry.createdAt,
+    }));
+
+const pendingPurchaseObjects = (pending) =>
+  pending
+    .filter((entry) => entry.kind === 'purchase')
+    .map((entry) => ({
+      ...entry.payload,
+      id: entry.id,
+      photoUris: Array.isArray(entry.photos) ? entry.photos : [],
+      itemCount: 0,
+      totalUnits: 0,
+      pending: true,
+      createdAt: entry.createdAt,
+      updatedAt: entry.createdAt,
+    }));
+
+const mergeById = (synced, pending) => {
+  const map = new Map();
+  for (const item of pending) map.set(item.id, item);
+  for (const item of synced) map.set(item.id, item);
+  return [...map.values()];
+};
 
 export const getAllBoxes = async () => {
-  if (Platform.OS === 'web') return webGetAllBoxes();
-  const db = getDB();
-  if (!db) return webGetAllBoxes();
-  try {
-    if (db.getAllSync) return db.getAllSync('SELECT * FROM boxes ORDER BY createdAt DESC');
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('SELECT * FROM boxes ORDER BY createdAt DESC', [], (_, { rows }) => resolve(rows._array || []), () => { resolve([]); return false; });
-    });
-  });
+  const boxes = await readThrough('boxes', () => apiRequest(`${INVENTORY}/boxes`));
+  const pending = await loadPendingUploads();
+  return mergeById(boxes, pendingBoxObjects(pending)).sort(byCreatedDesc);
 };
 
 export const addBox = async (box) => {
-  if (Platform.OS === 'web') return webAddBox(box);
-  const db = getDB();
-  if (!db) return webAddBox(box);
-  const id = box.id || (await generateId());
-  const ts = now();
-  try {
-    if (db.runSync) {
-      db.runSync('INSERT INTO boxes (id, name, description, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)', [id, box.name || 'Untitled Box', box.description || '', box.createdAt || ts, ts]);
-      return id;
-    }
-  } catch {
-    return webAddBox({ ...box, id });
-  }
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('INSERT INTO boxes (id, name, description, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)', [id, box.name || 'Untitled Box', box.description || '', box.createdAt || ts, ts], () => resolve(id), () => { resolve(webAddBox({ ...box, id })); return false; });
-    });
-  });
+  const data = await apiRequest(`${INVENTORY}/boxes`, { method: 'POST', body: box });
+  return data.id;
 };
 
 export const getBoxById = async (id) => {
-  if (Platform.OS === 'web') return webGetBoxById(id);
-  const db = getDB();
-  if (!db) return webGetBoxById(id);
-  try {
-    if (db.getFirstSync) return db.getFirstSync('SELECT * FROM boxes WHERE id = ?', [id]);
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('SELECT * FROM boxes WHERE id = ?', [id], (_, { rows }) => resolve(rows.length > 0 ? rows.item(0) : null), () => { resolve(null); return false; });
-    });
-  });
-};
-
-export const getItemsByBoxId = async (boxId) => {
-  if (Platform.OS === 'web') return webGetItemsByBoxId(boxId);
-  const db = getDB();
-  if (!db) return webGetItemsByBoxId(boxId);
-  try {
-    if (db.getAllSync) return db.getAllSync('SELECT * FROM items WHERE boxId = ? ORDER BY createdAt DESC', [boxId]);
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('SELECT * FROM items WHERE boxId = ? ORDER BY createdAt DESC', [boxId], (_, { rows }) => resolve(rows._array || []), () => { resolve([]); return false; });
-    });
-  });
-};
-
-export const getItemsByShippingStatus = async (status) => {
-  if (Platform.OS === 'web') return webGetItemsByShippingStatus(status);
-  const db = getDB();
-  if (!db) return webGetItemsByShippingStatus(status);
-  try {
-    if (db.getAllSync) return db.getAllSync('SELECT * FROM items WHERE shippingStatus = ? ORDER BY createdAt DESC', [status]);
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('SELECT * FROM items WHERE shippingStatus = ? ORDER BY createdAt DESC', [status], (_, { rows }) => resolve(rows._array || []), () => { resolve([]); return false; });
-    });
-  });
+  const boxes = await getAllBoxes();
+  return boxes.find((box) => box.id === id) || null;
 };
 
 export const getAllItems = async () => {
-  if (Platform.OS === 'web') return webGetAllItems();
-  const db = getDB();
-  if (!db) return webGetAllItems();
-  try {
-    if (db.getAllSync) return db.getAllSync('SELECT * FROM items ORDER BY createdAt DESC');
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('SELECT * FROM items ORDER BY createdAt DESC', [], (_, { rows }) => resolve(rows._array || []), () => { resolve([]); return false; });
-    });
-  });
+  const items = await readThrough('items', () => apiRequest(`${INVENTORY}/items`));
+  const pending = await loadPendingUploads();
+  return mergeById(items, pendingItemObjects(pending)).sort(byCreatedDesc);
+};
+
+export const getItemsByBoxId = async (boxId) => {
+  const items = await getAllItems();
+  return items.filter((item) => item.boxId === boxId);
+};
+
+export const getItemsByShippingStatus = async (status) => {
+  const items = await getAllItems();
+  return items.filter((item) => item.shippingStatus === status);
 };
 
 export const addItem = async (item) => {
-  if (Platform.OS === 'web') return webAddItem(item);
-  const db = getDB();
-  if (!db) return webAddItem(item);
-  const id = item.id || (await generateId());
-  const ts = now();
-  const values = [
-    id,
-    item.boxId || null,
-    item.name || '',
-    item.description || '',
-    item.quantity ?? 1,
-    item.location || '',
-    item.category || '',
-    item.barcode || null,
-    item.imageUri || null,
-    item.shippingStatus || 'pending',
-    item.createdAt || ts,
-    item.updatedAt || ts,
-    0,
-    item.ebayItemId || null,
-    item.ebaySku || null,
-  ];
-  try {
-    if (db.runSync) {
-      db.runSync(
-        `INSERT INTO items (id, boxId, name, description, quantity, location, category, barcode, imageUri, shippingStatus, createdAt, updatedAt, synced, ebayItemId, ebaySku)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        values
-      );
-      return id;
-    }
-  } catch {
-    return webAddItem({ ...item, id });
-  }
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql(
-        `INSERT INTO items (id, boxId, name, description, quantity, location, category, barcode, imageUri, shippingStatus, createdAt, updatedAt, synced, ebayItemId, ebaySku)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        values,
-        () => resolve(id),
-        () => { resolve(webAddItem({ ...item, id })); return false; }
-      );
-    });
-  });
+  const data = await apiRequest(`${INVENTORY}/items`, { method: 'POST', body: item });
+  return data.id;
 };
 
 export const getItemById = async (id) => {
-  if (Platform.OS === 'web') return webGetItemById(id);
-  const db = getDB();
-  if (!db) return webGetItemById(id);
-  try {
-    if (db.getFirstSync) return db.getFirstSync('SELECT * FROM items WHERE id = ?', [id]);
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('SELECT * FROM items WHERE id = ?', [id], (_, { rows }) => resolve(rows.length > 0 ? rows.item(0) : null), () => { resolve(null); return false; });
-    });
-  });
+  const items = await getAllItems();
+  return items.find((item) => item.id === id) || null;
 };
+
+const ITEM_UPDATE_FIELDS = [
+  'name',
+  'description',
+  'quantity',
+  'location',
+  'category',
+  'barcode',
+  'imageUri',
+  'boxId',
+  'purchaseId',
+  'synced',
+  'ebayItemId',
+  'ebaySku',
+  'shippingStatus',
+];
 
 export const updateItem = async (id, updates) => {
-  if (Platform.OS === 'web') return webUpdateItem(id, updates);
-  const db = getDB();
-  if (!db) return webUpdateItem(id, updates);
-  const ts = now();
-  const fields = [];
-  const values = [];
-  const allowed = ['name', 'description', 'quantity', 'location', 'category', 'barcode', 'imageUri', 'boxId', 'synced', 'ebayItemId', 'ebaySku', 'shippingStatus'];
-  for (const key of allowed) {
-    if (updates[key] !== undefined) {
-      fields.push(`${key} = ?`);
-      values.push(updates[key]);
-    }
+  const body = {};
+  for (const key of ITEM_UPDATE_FIELDS) {
+    if (updates[key] !== undefined) body[key] = updates[key];
   }
-  if (fields.length === 0) return;
-  fields.push('updatedAt = ?');
-  values.push(ts);
-  values.push(id);
-  const sql = `UPDATE items SET ${fields.join(', ')} WHERE id = ?`;
-  try {
-    if (db.runSync) {
-      db.runSync(sql, values);
-      return;
-    }
-  } catch {
-    return webUpdateItem(id, updates);
-  }
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql(sql, values, () => resolve(), () => { webUpdateItem(id, updates); resolve(); return false; });
-    });
-  });
+  return apiRequest(`${INVENTORY}/items/${encode(id)}`, { method: 'PATCH', body });
 };
 
-export const linkItemToEbay = async (itemId, ebayItemId, ebaySku) => {
-  if (Platform.OS === 'web') return webLinkItemToEbay(itemId, ebayItemId, ebaySku);
-  const db = getDB();
-  if (!db) return webLinkItemToEbay(itemId, ebayItemId, ebaySku);
-  const ts = now();
-  try {
-    if (db.runSync) {
-      db.runSync('UPDATE items SET ebayItemId = ?, ebaySku = ?, updatedAt = ? WHERE id = ?', [ebayItemId, ebaySku || null, ts, itemId]);
-      return;
-    }
-  } catch {
-    return webLinkItemToEbay(itemId, ebayItemId, ebaySku);
-  }
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('UPDATE items SET ebayItemId = ?, ebaySku = ?, updatedAt = ? WHERE id = ?', [ebayItemId, ebaySku || null, ts, itemId], () => resolve(), () => { webLinkItemToEbay(itemId, ebayItemId, ebaySku); resolve(); return false; });
-    });
-  });
-};
+export const linkItemToEbay = async (itemId, ebayItemId, ebaySku) =>
+  updateItem(itemId, { ebayItemId, ebaySku });
 
 export const moveAllItemsFromBox = async (fromBoxId, toBoxId) => {
   if (!fromBoxId || !toBoxId || fromBoxId === toBoxId) return;
-  if (Platform.OS === 'web') {
-    const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
-    const KEY = 'inventory_data_v1';
-    try {
-      const raw = await AsyncStorage.getItem(KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw);
-      const items = data.items || [];
-      const ts = Date.now();
-      for (let i = 0; i < items.length; i++) {
-        if (items[i].boxId === fromBoxId) {
-          items[i].boxId = toBoxId;
-          items[i].updatedAt = ts;
-        }
-      }
-      data.items = items;
-      await AsyncStorage.setItem(KEY, JSON.stringify(data));
-    } catch {}
-    return;
-  }
-  const db = getDB();
-  if (!db) return;
-  const ts = now();
-  try {
-    if (db.runSync) {
-      db.runSync('UPDATE items SET boxId = ?, updatedAt = ? WHERE boxId = ?', [toBoxId, ts, fromBoxId]);
-      return;
-    }
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('UPDATE items SET boxId = ?, updatedAt = ? WHERE boxId = ?', [toBoxId, ts, fromBoxId], () => resolve(), () => { resolve(); return false; });
-    });
+  await apiRequest(`${INVENTORY}/boxes/move-items`, {
+    method: 'POST',
+    body: { fromBoxId, toBoxId },
   });
 };
 
-export const deleteItem = async (id) => {
-  if (Platform.OS === 'web') return webDeleteItem(id);
-  const db = getDB();
-  if (!db) return webDeleteItem(id);
-  try {
-    if (db.runSync) {
-      db.runSync('DELETE FROM items WHERE id = ?', [id]);
-      return;
-    }
-  } catch {
-    return webDeleteItem(id);
-  }
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql('DELETE FROM items WHERE id = ?', [id], () => resolve(), () => { webDeleteItem(id); resolve(); return false; });
+export const deleteItem = async (id) =>
+  apiRequest(`${INVENTORY}/items/${encode(id)}`, { method: 'DELETE' });
+
+export const getPurchases = async () => {
+  const purchases = await readThrough('purchases', () => apiRequest(`${INVENTORY}/purchases`));
+  const pending = await loadPendingUploads();
+  const pendingItems = pendingItemObjects(pending);
+  const pendingPurchases = pendingPurchaseObjects(pending);
+
+  const map = new Map();
+  for (const purchase of pendingPurchases) map.set(purchase.id, purchase);
+  for (const purchase of purchases) map.set(purchase.id, purchase);
+
+  for (const item of pendingItems) {
+    if (!item.purchaseId) continue;
+    const purchase = map.get(item.purchaseId);
+    if (!purchase) continue;
+    map.set(item.purchaseId, {
+      ...purchase,
+      itemCount: (purchase.itemCount || 0) + 1,
+      totalUnits: (purchase.totalUnits || 0) + (parseInt(item.quantity, 10) || 0),
     });
-  });
+  }
+
+  return [...map.values()].sort(
+    (a, b) =>
+      (b.purchaseDate || 0) - (a.purchaseDate || 0) ||
+      (b.createdAt || 0) - (a.createdAt || 0)
+  );
+};
+
+export const getPurchaseById = async (id) => {
+  const purchases = await getPurchases();
+  return purchases.find((purchase) => purchase.id === id) || null;
+};
+
+export const getItemsByPurchaseId = async (purchaseId) => {
+  const items = await getAllItems();
+  return items.filter((item) => item.purchaseId === purchaseId);
+};
+
+export const getPurchaseForItem = async (itemId) => {
+  const item = await getItemById(itemId);
+  if (!item || !item.purchaseId) return null;
+  return getPurchaseById(item.purchaseId);
+};
+
+export const getUnassignedItems = async () => {
+  const items = await getAllItems();
+  return items.filter((item) => !item.purchaseId);
 };
 
 export const addPurchase = async (purchase) => {
-  if (Platform.OS === 'web') return webAddPurchase(purchase);
-  const db = getDB();
-  if (!db) return webAddPurchase(purchase);
-  const id = purchase.id || (await generateId());
-  const ts = now();
-  const values = [
-    id,
-    purchase.itemId,
-    purchase.cost ?? 0,
-    purchase.quantity ?? 1,
-    purchase.purchaseDate || ts,
-    purchase.supplier || null,
-    purchase.notes || null,
-    ts,
-  ];
-  try {
-    if (db.runSync) {
-      db.runSync(
-        `INSERT INTO purchases (id, itemId, cost, quantity, purchaseDate, supplier, notes, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        values
-      );
-      return id;
-    }
-  } catch {
-    return webAddPurchase({ ...purchase, id });
+  const data = await apiRequest(`${INVENTORY}/purchases`, { method: 'POST', body: purchase });
+  return data.id;
+};
+
+const PURCHASE_UPDATE_FIELDS = [
+  'name',
+  'cost',
+  'quantity',
+  'distanceDriven',
+  'purchaseDate',
+  'supplier',
+  'notes',
+  'photoUris',
+];
+
+export const updatePurchase = async (id, updates) => {
+  const body = {};
+  for (const key of PURCHASE_UPDATE_FIELDS) {
+    if (updates[key] !== undefined) body[key] = updates[key];
   }
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql(
-        `INSERT INTO purchases (id, itemId, cost, quantity, purchaseDate, supplier, notes, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        values,
-        () => resolve(id),
-        () => { resolve(webAddPurchase({ ...purchase, id })); return false; }
-      );
-    });
-  });
+  return apiRequest(`${INVENTORY}/purchases/${encode(id)}`, { method: 'PATCH', body });
 };
 
-export const getPurchases = async () => {
-  if (Platform.OS === 'web') return webGetPurchases();
-  const db = getDB();
-  if (!db) return webGetPurchases();
-  try {
-    if (db.getAllSync) {
-      return db.getAllSync(
-        `SELECT p.*, i.name AS itemName, i.boxId AS itemBoxId
-         FROM purchases p
-         LEFT JOIN items i ON p.itemId = i.id
-         ORDER BY p.purchaseDate DESC, p.createdAt DESC`
-      );
-    }
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql(
-        `SELECT p.*, i.name AS itemName, i.boxId AS itemBoxId
-         FROM purchases p
-         LEFT JOIN items i ON p.itemId = i.id
-         ORDER BY p.purchaseDate DESC, p.createdAt DESC`,
-        [],
-        (_, { rows }) => resolve(rows._array || []),
-        () => { resolve([]); return false; }
-      );
-    });
-  });
-};
+export const deletePurchase = async (id) =>
+  apiRequest(`${INVENTORY}/purchases/${encode(id)}`, { method: 'DELETE' });
 
-export const getPurchasesByItemId = async (itemId) => {
-  if (Platform.OS === 'web') return webGetPurchasesByItemId(itemId);
-  const db = getDB();
-  if (!db) return webGetPurchasesByItemId(itemId);
-  try {
-    if (db.getAllSync) {
-      return db.getAllSync(
-        `SELECT * FROM purchases WHERE itemId = ? ORDER BY purchaseDate DESC, createdAt DESC`,
-        [itemId]
-      );
-    }
-  } catch {}
-  return new Promise((resolve) => {
-    db.transaction((tx) => {
-      tx.executeSql(
-        `SELECT * FROM purchases WHERE itemId = ? ORDER BY purchaseDate DESC, createdAt DESC`,
-        [itemId],
-        (_, { rows }) => resolve(rows._array || []),
-        () => { resolve([]); return false; }
-      );
-    });
+export const assignItemsToPurchase = async (itemIds, purchaseId) => {
+  if (!itemIds || itemIds.length === 0) return;
+  await apiRequest(`${INVENTORY}/items/assign-purchase`, {
+    method: 'POST',
+    body: { itemIds, purchaseId },
   });
 };

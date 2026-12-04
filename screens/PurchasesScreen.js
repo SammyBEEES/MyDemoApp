@@ -1,9 +1,29 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Image, Button, StyleSheet, Alert } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  Button,
+  StyleSheet,
+  Alert,
+  Modal,
+  TextInput,
+  ScrollView,
+  Image,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getPurchases, getItemById } from '../services/inventoryRepo';
+import { getPurchases } from '../services/inventoryRepo';
+import { parseDateInput, todayDateInput } from '../services/dateUtils';
+import PhotoPicker from '../components/PhotoPicker';
+import { saveNewPurchase } from '../services/capture';
 import { useTheme } from '../theme/ThemeProvider';
+
+const purchaseLabel = (purchase) =>
+  purchase?.name?.trim() ||
+  `Purchase ${purchase?.purchaseDate ? new Date(purchase.purchaseDate).toLocaleDateString() : ''}`.trim();
 
 export default function PurchasesScreen({ navigation }) {
   const { colors } = useTheme();
@@ -11,8 +31,18 @@ export default function PurchasesScreen({ navigation }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [purchases, setPurchases] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [name, setName] = useState('');
+  const [cost, setCost] = useState('');
+  const [lotQuantity, setLotQuantity] = useState('');
+  const [distance, setDistance] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState(todayDateInput());
+  const [supplier, setSupplier] = useState('');
+  const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState([]);
+  const [saving, setSaving] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       await initDB();
       const data = await getPurchases();
@@ -22,56 +52,123 @@ export default function PurchasesScreen({ navigation }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    const unsub = navigation.addListener('focus', load);
-    load();
-    return unsub;
-  }, [navigation]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   const total = purchases.reduce((sum, p) => sum + (parseFloat(p.cost) || 0), 0);
 
-  const goToItem = async (purchase) => {
-    if (!purchase.itemId) return;
+  const openCreate = () => {
+    setPurchaseDate(todayDateInput());
+    setModalVisible(true);
+  };
+
+  const closeModal = () => {
+    setModalVisible(false);
+    setName('');
+    setCost('');
+    setLotQuantity('');
+    setDistance('');
+    setPurchaseDate(todayDateInput());
+    setSupplier('');
+    setNotes('');
+    setPhotos([]);
+  };
+
+  const createPurchase = async () => {
+    if (saving) return;
+    const parsedCost = cost.trim() ? parseFloat(cost) : 0;
+    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
+      Alert.alert('Invalid cost', 'Enter the total paid as a number.');
+      return;
+    }
+    const parsedLotQuantity = lotQuantity.trim() ? Number(lotQuantity) : null;
+    if (
+      parsedLotQuantity !== null &&
+      (!Number.isInteger(parsedLotQuantity) || parsedLotQuantity < 0)
+    ) {
+      Alert.alert('Invalid quantity', 'Enter the number of items in the lot as a whole number.');
+      return;
+    }
+    const parsedDistance = distance.trim() ? parseFloat(distance) : null;
+    if (parsedDistance !== null && (!Number.isFinite(parsedDistance) || parsedDistance < 0)) {
+      Alert.alert('Invalid distance', 'Enter the distance driven as a number.');
+      return;
+    }
+    const timestamp = parseDateInput(purchaseDate);
+    if (purchaseDate.trim() && timestamp === null) {
+      Alert.alert('Invalid date', 'Enter the purchase date as YYYY-MM-DD.');
+      return;
+    }
+    setSaving(true);
     try {
       await initDB();
-      const item = await getItemById(purchase.itemId);
-      if (item) {
-        navigation.navigate('ItemDetail', { item });
-      } else {
-        Alert.alert('Item not found', 'The linked item could not be found.');
+      const { queued } = await saveNewPurchase(
+        {
+          name: name.trim(),
+          cost: parsedCost,
+          quantity: parsedLotQuantity,
+          distanceDriven: parsedDistance,
+          purchaseDate: timestamp || undefined,
+          supplier: supplier.trim() || null,
+          notes: notes.trim() || null,
+        },
+        photos
+      );
+      closeModal();
+      load();
+      if (queued) {
+        Alert.alert(
+          'Saved on this phone',
+          'The server is unreachable, so this purchase is waiting to upload. Open Pending Uploads from the My Boxes screen when the server is back.'
+        );
       }
-    } catch {
-      Alert.alert('Error', 'Failed to load item');
+    } catch (error) {
+      Alert.alert('Error', error.message || 'Failed to save purchase');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const formatCurrency = (value) => {
-    return new Intl.NumberFormat('en-US', {
+  const formatCurrency = (value) =>
+    new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
-    }).format(value);
-  };
+    }).format(value || 0);
 
   const formatDate = (ts) => {
-    if (!ts) return '-';
+    if (!ts) return 'No date';
     return new Date(ts).toLocaleDateString();
+  };
+
+  const itemCountLabel = (purchase) => {
+    const added = purchase.itemCount || 0;
+    if (purchase.quantity != null) return `${added} of ${purchase.quantity} items added`;
+    return `${added} item(s)`;
   };
 
   const renderItem = ({ item }) => (
     <TouchableOpacity
       style={styles.item}
       activeOpacity={0.75}
-      onPress={() => goToItem(item)}
+      onPress={() => navigation.navigate('PurchaseDetail', { purchase: item })}
     >
+      {item.photoUris?.[0] ? (
+        <Image source={{ uri: item.photoUris[0] }} style={styles.thumb} />
+      ) : null}
       <View style={styles.info}>
-        <Text style={styles.name}>{item.itemName || 'Unknown Item'}</Text>
+        <Text style={styles.name}>{purchaseLabel(item)}</Text>
         <Text style={styles.meta}>
-          {formatCurrency(item.cost)} • {item.quantity} unit(s)
-          {item.supplier ? ` • ${item.supplier}` : ''}
+          {formatDate(item.purchaseDate)} • {itemCountLabel(item)}
         </Text>
-        <Text style={styles.meta}>{formatDate(item.purchaseDate)}</Text>
+        {item.distanceDriven ? (
+          <Text style={styles.meta}>{item.distanceDriven} mi driven</Text>
+        ) : null}
+        {item.supplier ? <Text style={styles.meta}>From {item.supplier}</Text> : null}
         {item.notes ? <Text style={styles.notes}>{item.notes}</Text> : null}
       </View>
       <Text style={styles.cost}>{formatCurrency(item.cost)}</Text>
@@ -83,14 +180,17 @@ export default function PurchasesScreen({ navigation }) {
       <View style={styles.header}>
         <Text style={styles.title}>Purchases</Text>
         <Text style={styles.subtitle}>
-          Total spent: {formatCurrency(total)} ({purchases.length} purchase(s))
+          Total spent: {formatCurrency(total)} ({purchases.length} lot(s))
         </Text>
+        <View style={styles.actionButton}>
+          <Button title="New Purchase" onPress={openCreate} />
+        </View>
       </View>
       {loading ? (
         <Text style={styles.message}>Loading...</Text>
       ) : purchases.length === 0 ? (
         <Text style={styles.empty}>
-          No purchases yet. Add purchase details when creating an item.
+          No purchases yet. Create a purchase to group the items you bought in one lot.
         </Text>
       ) : (
         <FlatList
@@ -103,6 +203,88 @@ export default function PurchasesScreen({ navigation }) {
       <View style={styles.buttonRow}>
         <Button title="Back to Boxes" onPress={() => navigation.goBack()} />
       </View>
+
+      <Modal
+        visible={modalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={closeModal}
+      >
+        <View style={styles.modalBg}>
+          <ScrollView style={styles.modal} contentContainerStyle={styles.modalContent}>
+            <Text style={styles.modalTitle}>New Purchase</Text>
+            <Text style={styles.label}>Name (optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Storage unit lot"
+              placeholderTextColor={colors.muted}
+              value={name}
+              onChangeText={setName}
+            />
+            <Text style={styles.label}>Total paid</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. 250"
+              placeholderTextColor={colors.muted}
+              value={cost}
+              onChangeText={setCost}
+              keyboardType="numeric"
+            />
+            <Text style={styles.label}>Quantity of items (optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. 40"
+              placeholderTextColor={colors.muted}
+              value={lotQuantity}
+              onChangeText={setLotQuantity}
+              keyboardType="numeric"
+            />
+            <Text style={styles.label}>Date purchased</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.muted}
+              value={purchaseDate}
+              onChangeText={setPurchaseDate}
+            />
+            <Text style={styles.label}>Distance driven (miles, optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. 45"
+              placeholderTextColor={colors.muted}
+              value={distance}
+              onChangeText={setDistance}
+              keyboardType="numeric"
+            />
+            <Text style={styles.label}>Supplier / source (optional)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Facebook Marketplace"
+              placeholderTextColor={colors.muted}
+              value={supplier}
+              onChangeText={setSupplier}
+            />
+            <Text style={styles.label}>Notes (optional)</Text>
+            <TextInput
+              style={[styles.input, styles.multiline]}
+              placeholder="Anything else about this lot"
+              placeholderTextColor={colors.muted}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+            />
+            <PhotoPicker photos={photos} onChange={setPhotos} />
+            <View style={styles.modalActions}>
+              <Button title="Cancel" onPress={closeModal} />
+              <Button
+                title={saving ? 'Saving...' : 'Create'}
+                onPress={createPurchase}
+                disabled={saving}
+              />
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -113,6 +295,7 @@ const createStyles = (colors) =>
     header: { paddingHorizontal: 16, paddingTop: 12, gap: 4 },
     title: { fontSize: 22, fontWeight: '700', color: colors.text },
     subtitle: { color: colors.muted, fontSize: 15 },
+    actionButton: { marginTop: 6 },
     list: { paddingHorizontal: 16, paddingTop: 12 },
     item: {
       flexDirection: 'row',
@@ -129,7 +312,8 @@ const createStyles = (colors) =>
       shadowOffset: { width: 0, height: 3 },
       elevation: 3,
     },
-    info: { flex: 1 },
+    info: { flex: 1, marginRight: 12 },
+    thumb: { width: 56, height: 56, borderRadius: 8, marginRight: 12 },
     name: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 2 },
     meta: { color: colors.muted, fontSize: 14 },
     notes: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 2 },
@@ -137,4 +321,26 @@ const createStyles = (colors) =>
     message: { color: colors.muted, marginTop: 20, textAlign: 'center' },
     empty: { textAlign: 'center', marginTop: 24, marginHorizontal: 24, color: colors.muted },
     buttonRow: { flexDirection: 'row', justifyContent: 'center', margin: 16 },
+    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
+    modal: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      maxHeight: '80%',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modalContent: { padding: 18 },
+    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      marginBottom: 10,
+      borderRadius: 8,
+    },
+    multiline: { minHeight: 70, textAlignVertical: 'top' },
+    modalActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 4 },
   });

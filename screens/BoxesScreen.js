@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Button, TextInput, Modal, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getAllBoxes, addBox } from '../services/inventoryRepo';
+import { getAllBoxes } from '../services/inventoryRepo';
+import { saveNewBox } from '../services/capture';
+import { loadPendingUploads } from '../services/offlineQueue';
 import { importEbayListingsToUnsorted } from '../services/ebayImport';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -16,35 +19,44 @@ export default function BoxesScreen({ navigation }) {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
   const [importing, setImporting] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       await initDB();
       const data = await getAllBoxes();
       setBoxes(data || []);
+      const pending = await loadPendingUploads();
+      setPendingCount(pending.length);
     } catch (e) {
       console.log(e);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    const unsub = navigation.addListener('focus', load);
-    load();
-    return unsub;
-  }, [navigation]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   const createBox = async () => {
     if (!name.trim()) return;
     try {
-      await addBox({ name: name.trim(), description: desc.trim() });
+      const { queued } = await saveNewBox({ name: name.trim(), description: desc.trim() });
       setName('');
       setDesc('');
       setModalVisible(false);
       load();
-    } catch (e) {
-      console.log(e);
+      if (queued) {
+        Alert.alert(
+          'Saved on this phone',
+          'The server is unreachable, so this box is waiting to upload. Open Pending Uploads to sync it later.'
+        );
+      }
+    } catch (error) {
+      Alert.alert('Error', error.message || 'Failed to create box');
     }
   };
 
@@ -75,6 +87,7 @@ export default function BoxesScreen({ navigation }) {
     >
       <Text style={styles.name}>{item.name}</Text>
       {item.description ? <Text style={styles.meta}>{item.description}</Text> : null}
+      {item.pending ? <Text style={styles.pendingTag}>Pending upload</Text> : null}
     </TouchableOpacity>
   );
 
@@ -106,6 +119,17 @@ export default function BoxesScreen({ navigation }) {
           </View>
         </View>
       </View>
+      {pendingCount > 0 ? (
+        <TouchableOpacity
+          style={styles.pendingBanner}
+          activeOpacity={0.75}
+          onPress={() => navigation.navigate('PendingUploads')}
+        >
+          <Text style={styles.pendingText}>
+            {pendingCount} pending upload{pendingCount === 1 ? '' : 's'} — tap to sync
+          </Text>
+        </TouchableOpacity>
+      ) : null}
       {loading ? (
         <Text style={styles.message}>Loading...</Text>
       ) : boxes.length === 0 ? (
@@ -172,6 +196,17 @@ const createStyles = (colors) =>
     },
     name: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 2 },
     meta: { color: colors.muted, fontSize: 14 },
+    pendingTag: { color: colors.primary, fontSize: 13, fontWeight: '600', marginTop: 4 },
+    pendingBanner: {
+      marginHorizontal: 16,
+      marginTop: 12,
+      padding: 12,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.cardAlt,
+    },
+    pendingText: { color: colors.primary, fontWeight: '700' },
     message: { color: colors.muted, marginTop: 20, textAlign: 'center' },
     empty: { textAlign: 'center', marginTop: 24, marginHorizontal: 24, color: colors.muted },
     modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },

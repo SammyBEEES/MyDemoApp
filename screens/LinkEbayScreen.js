@@ -18,7 +18,7 @@ export default function LinkEbayScreen({ route, navigation }) {
     try {
       const res = await getEbayListings();
       setListings(res.listings || []);
-    } catch (e) {
+    } catch {
       Alert.alert('Error', `Make sure ebay-proxy is reachable at ${EBAY_PROXY_URL}`);
     } finally {
       setLoading(false);
@@ -30,7 +30,7 @@ export default function LinkEbayScreen({ route, navigation }) {
       await linkItemToEbay(item.id, listing.itemId, listing.sku);
       Alert.alert('Linked', 'Item linked to eBay listing');
       navigation.goBack();
-    } catch (e) {
+    } catch {
       Alert.alert('Error', 'Failed to link');
     }
   };

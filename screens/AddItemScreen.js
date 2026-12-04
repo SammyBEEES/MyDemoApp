@@ -1,64 +1,98 @@
-import { useMemo, useState } from 'react';
-import { View, Text, TextInput, Button, Image, ScrollView, StyleSheet, Alert } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  Button,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Alert,
+  Pressable,
+  Modal,
+  FlatList,
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { addItem, addPurchase } from '../services/inventoryRepo';
+import { initDB } from '../db/init';
+import { getAllBoxes, getPurchases } from '../services/inventoryRepo';
+import { saveNewItem } from '../services/capture';
 import { lookupProduct } from '../services/barcodeLookup';
 import BarcodeScanner from '../components/BarcodeScanner';
 import { useTheme } from '../theme/ThemeProvider';
+
+const LAST_BOX_KEY = 'inventory.lastBoxId';
+
+const formatDate = (ts) => {
+  if (!ts) return '';
+  return new Date(ts).toLocaleDateString();
+};
+
+const purchaseLabel = (purchase) =>
+  purchase?.name?.trim() || `Purchase ${formatDate(purchase?.purchaseDate) || 'undated'}`;
 
 export default function AddItemScreen({ route, navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { boxId } = route.params || {};
+  const { boxId: initialBoxId, purchaseId: initialPurchaseId } = route.params || {};
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [location, setLocation] = useState('');
   const [category, setCategory] = useState('');
   const [barcode, setBarcode] = useState('');
   const [imageUri, setImageUri] = useState(null);
+  const [boxId, setBoxId] = useState(initialBoxId || null);
+  const [purchaseId, setPurchaseId] = useState(initialPurchaseId || null);
+  const [boxes, setBoxes] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [activePicker, setActivePicker] = useState(null);
   const [scannerVisible, setScannerVisible] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [lookupStatus, setLookupStatus] = useState('');
-  const [shippingStatus, setShippingStatus] = useState('pending');
-  const [purchaseCost, setPurchaseCost] = useState('');
-  const [purchaseQuantity, setPurchaseQuantity] = useState('1');
-  const [supplier, setSupplier] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState('');
-  const [purchaseNotes, setPurchaseNotes] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const SHIPPING_STATUSES = [
-    { value: 'pending', label: 'Pending' },
-    { value: 'ordered', label: 'Ordered' },
-    { value: 'shipped', label: 'Shipped' },
-    { value: 'delivered', label: 'Delivered' },
-  ];
+  const loadOptions = useCallback(async () => {
+    try {
+      await initDB();
+      const [boxData, purchaseData] = await Promise.all([getAllBoxes(), getPurchases()]);
+      const nextBoxes = boxData || [];
+      setBoxes(nextBoxes);
+      setPurchases(purchaseData || []);
+
+      // If this screen was opened from a box, keep that box. Otherwise autofill
+      // the box used for the most recently saved item.
+      if (initialBoxId) {
+        if (!nextBoxes.some((box) => box.id === initialBoxId)) setBoxId(null);
+        return;
+      }
+      const stored = await AsyncStorage.getItem(LAST_BOX_KEY);
+      if (stored && nextBoxes.some((box) => box.id === stored)) {
+        setBoxId(stored);
+      }
+    } catch {
+      setBoxes([]);
+      setPurchases([]);
+    }
+  }, [initialBoxId]);
+
+  useEffect(() => {
+    loadOptions();
+  }, [loadOptions]);
+
+  const selectedBox = boxes.find((box) => box.id === boxId) || null;
+  const selectedPurchase = purchases.find((purchase) => purchase.id === purchaseId) || null;
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [4, 3],
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
-      const uri = result.assets[0].uri;
-      try {
-        const dir = FileSystem.documentDirectory + 'images/';
-        const info = await FileSystem.getInfoAsync(dir);
-        if (!info.exists) {
-          await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-        }
-        const filename = uri.split('/').pop() || 'img.jpg';
-        const dest = dir + Date.now() + '_' + filename;
-        await FileSystem.copyAsync({ from: uri, to: dest });
-        setImageUri(dest);
-      } catch (e) {
-        setImageUri(uri);
-      }
+      setImageUri(result.assets[0].uri);
     }
   };
 
@@ -74,20 +108,7 @@ export default function AddItemScreen({ route, navigation }) {
       quality: 0.8,
     });
     if (!result.canceled && result.assets[0]) {
-      const uri = result.assets[0].uri;
-      try {
-        const dir = FileSystem.documentDirectory + 'images/';
-        const info = await FileSystem.getInfoAsync(dir);
-        if (!info.exists) {
-          await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-        }
-        const filename = uri.split('/').pop() || 'photo.jpg';
-        const dest = dir + Date.now() + '_' + filename;
-        await FileSystem.copyAsync({ from: uri, to: dest });
-        setImageUri(dest);
-      } catch (e) {
-        setImageUri(uri);
-      }
+      setImageUri(result.assets[0].uri);
     }
   };
 
@@ -120,34 +141,44 @@ export default function AddItemScreen({ route, navigation }) {
     fillFromBarcode(code);
   };
 
+  const rememberBox = async (id) => {
+    try {
+      if (id) {
+        await AsyncStorage.setItem(LAST_BOX_KEY, id);
+      } else {
+        await AsyncStorage.removeItem(LAST_BOX_KEY);
+      }
+    } catch {}
+  };
+
   const save = async (stay = false) => {
     if (!name.trim()) {
       Alert.alert('Missing name', 'Please enter a name');
       return;
     }
+    if (saving) return;
+    setSaving(true);
     try {
-      const itemId = await addItem({
-        boxId,
-        name: name.trim(),
-        description: description.trim(),
-        quantity: parseInt(quantity) || 1,
-        location: location.trim(),
-        category: category.trim(),
-        barcode: barcode.trim(),
-        imageUri,
-        shippingStatus,
-      });
+      await initDB();
+      const { queued } = await saveNewItem(
+        {
+          boxId: boxId || null,
+          purchaseId: purchaseId || null,
+          name: name.trim(),
+          description: description.trim(),
+          quantity: parseInt(quantity, 10) || 1,
+          category: category.trim(),
+          barcode: barcode.trim(),
+        },
+        imageUri
+      );
+      await rememberBox(boxId);
 
-      const cost = parseFloat(purchaseCost);
-      if (!isNaN(cost) && cost > 0) {
-        await addPurchase({
-          itemId,
-          cost,
-          quantity: parseInt(purchaseQuantity) || 1,
-          purchaseDate: purchaseDate || Date.now(),
-          supplier: supplier.trim() || null,
-          notes: purchaseNotes.trim() || null,
-        });
+      if (queued) {
+        Alert.alert(
+          'Saved on this phone',
+          'The server is unreachable, so this item is waiting to upload. Open Pending Uploads from the My Boxes screen when the server is back.'
+        );
       }
 
       if (stay) {
@@ -155,8 +186,10 @@ export default function AddItemScreen({ route, navigation }) {
         return;
       }
       navigation.goBack();
-    } catch (e) {
-      Alert.alert('Error', 'Failed to save item');
+    } catch (error) {
+      Alert.alert('Error', error.message || 'Failed to save item');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -164,17 +197,38 @@ export default function AddItemScreen({ route, navigation }) {
     setName('');
     setDescription('');
     setQuantity('1');
-    setLocation('');
     setCategory('');
     setBarcode('');
     setImageUri(null);
-    setShippingStatus('pending');
     setLookupStatus('');
-    setPurchaseCost('');
-    setPurchaseQuantity('1');
-    setSupplier('');
-    setPurchaseDate('');
-    setPurchaseNotes('');
+  };
+
+  const openPicker = (mode) => {
+    setActivePicker(mode);
+  };
+
+  const choosePickerValue = (value) => {
+    if (activePicker === 'box') {
+      setBoxId(value);
+    } else {
+      setPurchaseId(value);
+    }
+    setActivePicker(null);
+  };
+
+  const pickerData = activePicker === 'box' ? boxes : purchases;
+  const pickerTitle = activePicker === 'box' ? 'Assign to Box' : 'Assign to Purchase';
+  const pickerNoneLabel = activePicker === 'box' ? 'No box' : 'No purchase';
+  const pickerEmptyLabel =
+    activePicker === 'box'
+      ? 'No boxes yet. Create one from the My Boxes screen.'
+      : 'No purchases yet. Create one from the Purchases screen.';
+  const pickerLabel = (item) => (activePicker === 'box' ? item.name : purchaseLabel(item));
+  const pickerMeta = (item) => {
+    if (activePicker === 'box') return item.description || '';
+    return [formatDate(item.purchaseDate), item.itemCount ? `${item.itemCount} item(s)` : null]
+      .filter(Boolean)
+      .join(' • ');
   };
 
   return (
@@ -183,7 +237,6 @@ export default function AddItemScreen({ route, navigation }) {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.title}>Add Item</Text>
-      {boxId ? <Text style={styles.sub}>Adding to box</Text> : null}
       <TextInput
         style={styles.input}
         placeholder="Name"
@@ -199,82 +252,46 @@ export default function AddItemScreen({ route, navigation }) {
         onChangeText={setDescription}
         multiline
       />
-      <TextInput
-        style={styles.input}
-        placeholder="Quantity"
-        placeholderTextColor={colors.muted}
-        value={quantity}
-        onChangeText={setQuantity}
-        keyboardType="numeric"
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="Location"
-        placeholderTextColor={colors.muted}
-        value={location}
-        onChangeText={setLocation}
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="Category"
-        placeholderTextColor={colors.muted}
-        value={category}
-        onChangeText={setCategory}
-      />
-      <Text style={styles.label}>Shipping Status</Text>
-      <View style={styles.statusRow}>
-        {SHIPPING_STATUSES.map((s) => (
-          <Button
-            key={s.value}
-            title={s.label}
-            onPress={() => setShippingStatus(s.value)}
-            color={shippingStatus === s.value ? colors.primary : undefined}
+      <View style={styles.inlineRow}>
+        <View style={styles.quantityField}>
+          <Text style={styles.label}>Quantity</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="1"
+            placeholderTextColor={colors.muted}
+            value={quantity}
+            onChangeText={setQuantity}
+            keyboardType="numeric"
           />
-        ))}
+        </View>
+        <View style={styles.categoryField}>
+          <Text style={styles.label}>Category</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. Tools"
+            placeholderTextColor={colors.muted}
+            value={category}
+            onChangeText={setCategory}
+          />
+        </View>
       </View>
-      <Text style={styles.label}>Purchase Cost (total)</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. 2000"
-        placeholderTextColor={colors.muted}
-        value={purchaseCost}
-        onChangeText={setPurchaseCost}
-        keyboardType="numeric"
-      />
-      <Text style={styles.label}>Purchase Quantity (units)</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. 50"
-        placeholderTextColor={colors.muted}
-        value={purchaseQuantity}
-        onChangeText={setPurchaseQuantity}
-        keyboardType="numeric"
-      />
-      <Text style={styles.label}>Supplier</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Supplier (optional)"
-        placeholderTextColor={colors.muted}
-        value={supplier}
-        onChangeText={setSupplier}
-      />
-      <Text style={styles.label}>Purchase Date</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="YYYY-MM-DD (optional)"
-        placeholderTextColor={colors.muted}
-        value={purchaseDate}
-        onChangeText={setPurchaseDate}
-      />
-      <Text style={styles.label}>Purchase Notes</Text>
-      <TextInput
-        style={[styles.input, styles.multiline]}
-        placeholder="Notes (optional)"
-        placeholderTextColor={colors.muted}
-        value={purchaseNotes}
-        onChangeText={setPurchaseNotes}
-        multiline
-      />
+
+      <Text style={styles.label}>Box</Text>
+      <Pressable style={styles.picker} onPress={() => openPicker('box')}>
+        <Text style={selectedBox ? styles.pickerValue : styles.pickerPlaceholder}>
+          {selectedBox ? selectedBox.name : 'None'}
+        </Text>
+        <Text style={styles.pickerHint}>Change</Text>
+      </Pressable>
+
+      <Text style={styles.label}>Purchase</Text>
+      <Pressable style={styles.picker} onPress={() => openPicker('purchase')}>
+        <Text style={selectedPurchase ? styles.pickerValue : styles.pickerPlaceholder}>
+          {selectedPurchase ? purchaseLabel(selectedPurchase) : 'None'}
+        </Text>
+        <Text style={styles.pickerHint}>Change</Text>
+      </Pressable>
+
       <Text style={styles.label}>Barcode</Text>
       <View style={styles.scanRow}>
         <TextInput
@@ -283,7 +300,8 @@ export default function AddItemScreen({ route, navigation }) {
           placeholderTextColor={colors.muted}
           value={barcode}
           onChangeText={setBarcode}
-          keyboardType="numeric"
+          keyboardType="default"
+          autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
           onSubmitEditing={() => fillFromBarcode(barcode)}
@@ -304,9 +322,51 @@ export default function AddItemScreen({ route, navigation }) {
         <Button title="Pick Image" onPress={pickImage} />
       </View>
       <View style={styles.saveRow}>
-        <Button title="Save" onPress={() => save(false)} />
-        <Button title="Save & Add Another" onPress={() => save(true)} />
+        <Button
+          title={saving ? 'Saving...' : 'Save'}
+          onPress={() => save(false)}
+          disabled={saving}
+        />
+        <Button
+          title={saving ? 'Saving...' : 'Save & Add Another'}
+          onPress={() => save(true)}
+          disabled={saving}
+        />
       </View>
+
+      <Modal
+        visible={activePicker !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setActivePicker(null)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>{pickerTitle}</Text>
+            <FlatList
+              data={pickerData}
+              keyExtractor={(item) => item.id}
+              ListHeaderComponent={
+                <Pressable style={styles.option} onPress={() => choosePickerValue(null)}>
+                  <Text style={styles.optionName}>{pickerNoneLabel}</Text>
+                </Pressable>
+              }
+              ListEmptyComponent={<Text style={styles.modalEmpty}>{pickerEmptyLabel}</Text>}
+              renderItem={({ item }) => {
+                const meta = pickerMeta(item);
+                return (
+                  <Pressable style={styles.option} onPress={() => choosePickerValue(item.id)}>
+                    <Text style={styles.optionName}>{pickerLabel(item)}</Text>
+                    {meta ? <Text style={styles.optionMeta}>{meta}</Text> : null}
+                  </Pressable>
+                );
+              }}
+            />
+            <Button title="Cancel" onPress={() => setActivePicker(null)} />
+          </View>
+        </View>
+      </Modal>
+
       <BarcodeScanner
         key={scannerVisible ? 'scanner-open' : 'scanner-closed'}
         visible={scannerVisible}
@@ -320,8 +380,7 @@ export default function AddItemScreen({ route, navigation }) {
 const createStyles = (colors) =>
   StyleSheet.create({
     container: { padding: 16, backgroundColor: colors.background },
-    title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 4 },
-    sub: { color: colors.muted, marginBottom: 12 },
+    title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
     label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
     input: {
       backgroundColor: colors.inputBg,
@@ -333,13 +392,50 @@ const createStyles = (colors) =>
       borderRadius: 8,
     },
     multiline: { minHeight: 80, textAlignVertical: 'top' },
+    inlineRow: { flexDirection: 'row', gap: 12 },
+    quantityField: { width: 110 },
+    categoryField: { flex: 1 },
+    picker: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      padding: 12,
+      marginBottom: 10,
+    },
+    pickerValue: { color: colors.text, flexShrink: 1 },
+    pickerPlaceholder: { color: colors.muted },
+    pickerHint: { color: colors.primary, fontWeight: '600', marginLeft: 12 },
     flex: { flex: 1, marginBottom: 0 },
     scanRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
     scanInput: { marginRight: 0 },
     lookupRow: { marginBottom: 10 },
-    statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     hint: { color: colors.muted, marginBottom: 10 },
     image: { width: '100%', height: 200, marginBottom: 10, borderRadius: 10 },
     row: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 12 },
     saveRow: { marginTop: 8 },
+    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
+    modal: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      padding: 18,
+      maxHeight: '70%',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },
+    modalEmpty: { color: colors.muted, marginBottom: 12 },
+    option: {
+      padding: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      marginBottom: 8,
+      backgroundColor: colors.cardAlt,
+    },
+    optionName: { color: colors.text, fontWeight: '600' },
+    optionMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
   });

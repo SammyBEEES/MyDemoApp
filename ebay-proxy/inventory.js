@@ -1,0 +1,563 @@
+import './env.js';
+import express from 'express';
+import multer from 'multer';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(__dirname, 'server-data');
+export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+const DB_PATH = path.join(DATA_DIR, 'inventory.db');
+const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA synchronous = FULL;');
+db.exec('PRAGMA foreign_keys = ON;');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS boxes (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT,
+    createdAt INTEGER,
+    updatedAt INTEGER
+  );
+
+  CREATE TABLE IF NOT EXISTS purchases (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT,
+    cost REAL NOT NULL DEFAULT 0,
+    quantity INTEGER,
+    distanceDriven REAL,
+    purchaseDate INTEGER,
+    supplier TEXT,
+    notes TEXT,
+    photoUris TEXT,
+    createdAt INTEGER,
+    updatedAt INTEGER
+  );
+
+  CREATE TABLE IF NOT EXISTS items (
+    id TEXT PRIMARY KEY NOT NULL,
+    boxId TEXT,
+    purchaseId TEXT,
+    name TEXT NOT NULL,
+    description TEXT,
+    quantity INTEGER DEFAULT 1,
+    location TEXT,
+    category TEXT,
+    barcode TEXT,
+    imageUri TEXT,
+    shippingStatus TEXT DEFAULT 'pending',
+    ebayItemId TEXT,
+    ebaySku TEXT,
+    createdAt INTEGER,
+    updatedAt INTEGER,
+    FOREIGN KEY(boxId) REFERENCES boxes(id),
+    FOREIGN KEY(purchaseId) REFERENCES purchases(id)
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_items_boxId ON items(boxId);
+  CREATE INDEX IF NOT EXISTS idx_items_purchaseId ON items(purchaseId);
+`);
+
+let fileConfig = {};
+try {
+  if (fs.existsSync(CONFIG_PATH)) {
+    fileConfig = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) || {};
+  }
+} catch {
+  fileConfig = {};
+}
+
+const INVENTORY_KEY =
+  process.env.INVENTORY_KEY || fileConfig.inventoryKey || crypto.randomBytes(24).toString('hex');
+
+if (!fileConfig.inventoryKey) {
+  fileConfig.inventoryKey = INVENTORY_KEY;
+  fs.writeFileSync(CONFIG_PATH, JSON.stringify(fileConfig, null, 2));
+}
+
+console.log(`[inventory] Database: ${DB_PATH}`);
+console.log(`[inventory] Photos:   ${UPLOAD_DIR}`);
+console.log(`[inventory] API key:  ${INVENTORY_KEY}`);
+
+const now = () => Date.now();
+const baseUrl = (req) => `${req.protocol}://${req.get('host')}`;
+
+const parsePhotos = (value) => {
+  if (Array.isArray(value)) return value.filter(Boolean);
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+};
+
+const serializePhotos = (value) =>
+  JSON.stringify(Array.isArray(value) ? value.filter(Boolean) : []);
+
+const displayUrl = (req, value) =>
+  typeof value === 'string' && value.startsWith('/uploads/') ? `${baseUrl(req)}${value}` : value;
+
+const storeUrl = (value) => {
+  if (!value || typeof value !== 'string') return null;
+  if (value.startsWith('/uploads/')) return value;
+  if (value.startsWith('http')) {
+    try {
+      const parsed = new URL(value);
+      if (parsed.pathname.startsWith('/uploads/')) return parsed.pathname;
+    } catch {
+      // Keep external URLs as-is.
+    }
+  }
+  return value;
+};
+
+const uploadPath = (value) => {
+  if (!value || typeof value !== 'string') return null;
+  if (value.startsWith('/uploads/')) return value;
+  try {
+    const parsed = new URL(value);
+    return parsed.pathname.startsWith('/uploads/') ? parsed.pathname : null;
+  } catch {
+    return null;
+  }
+};
+
+const removeUpload = (value) => {
+  const upload = uploadPath(value);
+  if (!upload) return;
+  const fullPath = path.resolve(UPLOAD_DIR, path.basename(upload));
+  if (!fullPath.startsWith(UPLOAD_DIR + path.sep)) return;
+  try {
+    fs.rmSync(fullPath, { force: true });
+  } catch {
+    // Ignore a file that is already gone.
+  }
+};
+
+const itemOut = (req, row) =>
+  row
+    ? {
+        ...row,
+        quantity: row.quantity ?? 1,
+        imageUri: row.imageUri ? displayUrl(req, row.imageUri) : null,
+      }
+    : null;
+
+const purchaseOut = (req, row) =>
+  row
+    ? {
+        ...row,
+        cost: Number(row.cost) || 0,
+        quantity: row.quantity ?? null,
+        distanceDriven: row.distanceDriven ?? null,
+        photoUris: parsePhotos(row.photoUris).map((value) => displayUrl(req, value)),
+      }
+    : null;
+
+const validBoxId = (value) =>
+  value && db.prepare('SELECT 1 AS found FROM boxes WHERE id = ?').get(value) ? value : null;
+
+const validPurchaseId = (value) =>
+  value && db.prepare('SELECT 1 AS found FROM purchases WHERE id = ?').get(value) ? value : null;
+
+const requireKey = (req, res, next) => {
+  const key = req.get('x-inventory-key') || req.query.key;
+  if (key !== INVENTORY_KEY) {
+    return res.status(401).json({ error: 'Invalid server key' });
+  }
+  next();
+};
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, callback) => callback(null, UPLOAD_DIR),
+    filename: (req, file, callback) => {
+      const extension = path.extname(file.originalname || '').toLowerCase();
+      const safeExtension = ['.jpg', '.jpeg', '.png', '.webp'].includes(extension)
+        ? extension
+        : '.jpg';
+      callback(null, `${now()}_${crypto.randomBytes(6).toString('hex')}${safeExtension}`);
+    },
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, callback) => {
+    if ((file.mimetype || '').startsWith('image/')) {
+      callback(null, true);
+    } else {
+      callback(new Error('Only image uploads are allowed'));
+    }
+  },
+});
+
+export const createInventoryRouter = () => {
+  const router = express.Router();
+  router.use(requireKey);
+
+  router.get('/health', (req, res) => {
+    res.json({ ok: true, service: 'inventory' });
+  });
+
+  // ---- Boxes ----
+
+  router.get('/boxes', (req, res) => {
+    res.json(db.prepare('SELECT * FROM boxes ORDER BY createdAt DESC').all());
+  });
+
+  router.post('/boxes', (req, res) => {
+    const body = req.body || {};
+    const id = body.id || crypto.randomUUID();
+    const timestamp = now();
+    db.prepare(
+      'INSERT OR IGNORE INTO boxes (id, name, description, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)'
+    ).run(
+      id,
+      body.name || 'Untitled Box',
+      body.description || '',
+      body.createdAt || timestamp,
+      timestamp
+    );
+    res.status(201).json(db.prepare('SELECT * FROM boxes WHERE id = ?').get(id));
+  });
+
+  router.post('/boxes/move-items', (req, res) => {
+    const { fromBoxId, toBoxId } = req.body || {};
+    if (!fromBoxId || !toBoxId) {
+      return res.status(400).json({ error: 'fromBoxId and toBoxId are required' });
+    }
+    db.prepare('UPDATE items SET boxId = ?, updatedAt = ? WHERE boxId = ?').run(
+      toBoxId,
+      now(),
+      fromBoxId
+    );
+    res.json({ ok: true });
+  });
+
+  router.get('/boxes/:id', (req, res) => {
+    const row = db.prepare('SELECT * FROM boxes WHERE id = ?').get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Box not found' });
+    res.json(row);
+  });
+
+  // ---- Items ----
+
+  router.get('/items/unassigned', (req, res) => {
+    const rows = db
+      .prepare(
+        "SELECT * FROM items WHERE purchaseId IS NULL OR purchaseId = '' ORDER BY createdAt DESC"
+      )
+      .all();
+    res.json(rows.map((row) => itemOut(req, row)));
+  });
+
+  router.post('/items/assign-purchase', (req, res) => {
+    const { itemIds, purchaseId } = req.body || {};
+    if (!Array.isArray(itemIds)) {
+      return res.status(400).json({ error: 'itemIds must be an array' });
+    }
+    const timestamp = now();
+    const targetPurchaseId = validPurchaseId(purchaseId);
+    const itemExists = db.prepare('SELECT 1 AS found FROM items WHERE id = ?');
+    const statement = db.prepare('UPDATE items SET purchaseId = ?, updatedAt = ? WHERE id = ?');
+    db.exec('BEGIN');
+    try {
+      for (const itemId of itemIds) {
+        if (!itemExists.get(itemId)) continue;
+        statement.run(targetPurchaseId, timestamp, itemId);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    res.json({ ok: true });
+  });
+
+  router.get('/items', (req, res) => {
+    const { boxId, shippingStatus } = req.query;
+    let rows;
+    if (boxId) {
+      rows = db.prepare('SELECT * FROM items WHERE boxId = ? ORDER BY createdAt DESC').all(boxId);
+    } else if (shippingStatus) {
+      rows = db
+        .prepare('SELECT * FROM items WHERE shippingStatus = ? ORDER BY createdAt DESC')
+        .all(shippingStatus);
+    } else {
+      rows = db.prepare('SELECT * FROM items ORDER BY createdAt DESC').all();
+    }
+    res.json(rows.map((row) => itemOut(req, row)));
+  });
+
+  router.post('/items', (req, res) => {
+    const body = req.body || {};
+    const id = body.id || crypto.randomUUID();
+    const timestamp = now();
+    db.prepare(
+      `INSERT OR IGNORE INTO items
+       (id, boxId, purchaseId, name, description, quantity, location, category, barcode, imageUri,
+        shippingStatus, ebayItemId, ebaySku, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      validBoxId(body.boxId),
+      validPurchaseId(body.purchaseId),
+      body.name || '',
+      body.description || '',
+      body.quantity ?? 1,
+      body.location || '',
+      body.category || '',
+      body.barcode || null,
+      storeUrl(body.imageUri),
+      body.shippingStatus || 'pending',
+      body.ebayItemId || null,
+      body.ebaySku || null,
+      body.createdAt || timestamp,
+      timestamp
+    );
+    res.status(201).json(itemOut(req, db.prepare('SELECT * FROM items WHERE id = ?').get(id)));
+  });
+
+  router.get('/items/:id/purchase', (req, res) => {
+    const item = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Item not found' });
+    if (!item.purchaseId) return res.json(null);
+    const purchase = db.prepare('SELECT * FROM purchases WHERE id = ?').get(item.purchaseId);
+    res.json(purchase ? purchaseOut(req, purchase) : null);
+  });
+
+  const ITEM_FIELDS = [
+    'boxId',
+    'purchaseId',
+    'name',
+    'description',
+    'quantity',
+    'location',
+    'category',
+    'barcode',
+    'imageUri',
+    'shippingStatus',
+    'ebayItemId',
+    'ebaySku',
+  ];
+
+  router.patch('/items/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Item not found' });
+
+    const body = req.body || {};
+    const fields = [];
+    const values = [];
+    for (const key of ITEM_FIELDS) {
+      if (body[key] !== undefined) {
+        fields.push(`${key} = ?`);
+        if (key === 'imageUri') {
+          values.push(storeUrl(body[key]));
+        } else if (key === 'boxId') {
+          values.push(validBoxId(body[key]));
+        } else if (key === 'purchaseId') {
+          values.push(validPurchaseId(body[key]));
+        } else {
+          values.push(body[key]);
+        }
+      }
+    }
+    if (fields.length > 0) {
+      fields.push('updatedAt = ?');
+      values.push(now(), req.params.id);
+      db.prepare(`UPDATE items SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+      if (body.imageUri !== undefined) {
+        const nextImage = storeUrl(body.imageUri);
+        if (existing.imageUri && existing.imageUri !== nextImage) {
+          removeUpload(existing.imageUri);
+        }
+      }
+    }
+    res.json(itemOut(req, db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id)));
+  });
+
+  router.delete('/items/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Item not found' });
+    db.prepare('DELETE FROM items WHERE id = ?').run(req.params.id);
+    removeUpload(existing.imageUri);
+    res.json({ ok: true });
+  });
+
+  router.get('/items/:id', (req, res) => {
+    const row = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Item not found' });
+    res.json(itemOut(req, row));
+  });
+
+  // ---- Purchases ----
+
+  router.get('/purchases', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT p.*,
+                COUNT(i.id) AS itemCount,
+                COALESCE(SUM(i.quantity), 0) AS totalUnits
+         FROM purchases p
+         LEFT JOIN items i ON i.purchaseId = p.id
+         GROUP BY p.id
+         ORDER BY p.purchaseDate DESC, p.createdAt DESC`
+      )
+      .all();
+    res.json(rows.map((row) => purchaseOut(req, row)));
+  });
+
+  router.post('/purchases', (req, res) => {
+    const body = req.body || {};
+    const id = body.id || crypto.randomUUID();
+    const timestamp = now();
+    const photos = Array.isArray(body.photoUris)
+      ? body.photoUris.map((value) => storeUrl(value)).filter(Boolean)
+      : [];
+    db.prepare(
+      `INSERT OR IGNORE INTO purchases
+       (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
+        createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      body.name || '',
+      body.cost ?? 0,
+      body.quantity ?? null,
+      body.distanceDriven ?? null,
+      body.purchaseDate || timestamp,
+      body.supplier || null,
+      body.notes || null,
+      serializePhotos(photos),
+      timestamp,
+      timestamp
+    );
+    const row = db.prepare('SELECT * FROM purchases WHERE id = ?').get(id);
+    res.status(201).json(purchaseOut(req, row));
+  });
+
+  const PURCHASE_FIELDS = [
+    'name',
+    'cost',
+    'quantity',
+    'distanceDriven',
+    'purchaseDate',
+    'supplier',
+    'notes',
+    'photoUris',
+  ];
+
+  router.patch('/purchases/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM purchases WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Purchase not found' });
+
+    const body = req.body || {};
+    const fields = [];
+    const values = [];
+    let nextPhotos = null;
+    for (const key of PURCHASE_FIELDS) {
+      if (body[key] !== undefined) {
+        fields.push(`${key} = ?`);
+        if (key === 'photoUris') {
+          const stored = Array.isArray(body.photoUris)
+            ? body.photoUris.map((value) => storeUrl(value)).filter(Boolean)
+            : [];
+          nextPhotos = stored;
+          values.push(serializePhotos(stored));
+        } else {
+          values.push(body[key]);
+        }
+      }
+    }
+    if (fields.length > 0) {
+      fields.push('updatedAt = ?');
+      values.push(now(), req.params.id);
+      db.prepare(`UPDATE purchases SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+      if (nextPhotos) {
+        const previous = parsePhotos(existing.photoUris);
+        for (const photo of previous) {
+          if (!nextPhotos.includes(photo)) removeUpload(photo);
+        }
+      }
+    }
+    const row = db
+      .prepare(
+        `SELECT p.*,
+                COUNT(i.id) AS itemCount,
+                COALESCE(SUM(i.quantity), 0) AS totalUnits
+         FROM purchases p
+         LEFT JOIN items i ON i.purchaseId = p.id
+         WHERE p.id = ?
+         GROUP BY p.id`
+      )
+      .get(req.params.id);
+    res.json(purchaseOut(req, row));
+  });
+
+  router.delete('/purchases/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM purchases WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Purchase not found' });
+    db.prepare('UPDATE items SET purchaseId = NULL, updatedAt = ? WHERE purchaseId = ?').run(
+      now(),
+      req.params.id
+    );
+    db.prepare('DELETE FROM purchases WHERE id = ?').run(req.params.id);
+    for (const photo of parsePhotos(existing.photoUris)) {
+      removeUpload(photo);
+    }
+    res.json({ ok: true });
+  });
+
+  router.get('/purchases/:id/items', (req, res) => {
+    const rows = db
+      .prepare('SELECT * FROM items WHERE purchaseId = ? ORDER BY createdAt DESC')
+      .all(req.params.id);
+    res.json(rows.map((row) => itemOut(req, row)));
+  });
+
+  router.get('/purchases/:id', (req, res) => {
+    const row = db
+      .prepare(
+        `SELECT p.*,
+                COUNT(i.id) AS itemCount,
+                COALESCE(SUM(i.quantity), 0) AS totalUnits
+         FROM purchases p
+         LEFT JOIN items i ON i.purchaseId = p.id
+         WHERE p.id = ?
+         GROUP BY p.id`
+      )
+      .get(req.params.id);
+    if (!row) return res.status(404).json({ error: 'Purchase not found' });
+    res.json(purchaseOut(req, row));
+  });
+
+  // ---- Uploads ----
+
+  router.post('/uploads', upload.single('file'), (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    res.status(201).json({ url: `${baseUrl(req)}/uploads/${req.file.filename}` });
+  });
+
+  router.post('/uploads/delete', (req, res) => {
+    removeUpload((req.body || {}).url);
+    res.json({ ok: true });
+  });
+
+  router.use((error, req, res, next) => {
+    if (!error) return next();
+    console.error('[inventory]', error.message);
+    res.status(400).json({ error: error.message || 'Request failed' });
+  });
+
+  return router;
+};

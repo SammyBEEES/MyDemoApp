@@ -80,8 +80,8 @@ export default function CompletedOrdersScreen() {
       ) : orders.length === 0 && !error ? (
         <Text style={styles.empty}>
           No eBay sales orders were returned. Confirm the eBay proxy is running
-          and your seller token is configured. eBay returns up to 90 days of
-          order history here.
+          and your seller token is configured. eBay only exposes the last 90
+          days of completed sales orders through this endpoint.
         </Text>
       ) : (
         <FlatList

@@ -34,9 +34,21 @@ yarn-error.*
 .env
 .env*.local
 
+# local launcher state
+.app-pids.json
+
 # typescript
 *.tsbuildinfo
 
 # generated native folders
 /ios
 /android
+
+# server data and databases
+server-data/
+*.db
+*.db-wal
+*.db-shm
+
+# local backups
+backups/

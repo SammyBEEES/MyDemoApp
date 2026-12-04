@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
@@ -18,12 +18,18 @@
       }
     },
     "web": {
+      "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-sqlite",
-      "expo-web-browser",
-      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos for inventory items.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to take photos for inventory items."
+        }
+      ],
       [
         "expo-camera",
         {
@@ -31,7 +37,11 @@
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
-      ]
-    ]
+      ],
+      "expo-status-bar"
+    ],
+    "extra": {
+      "ebayProxyUrl": ""
+    }
   }
 }

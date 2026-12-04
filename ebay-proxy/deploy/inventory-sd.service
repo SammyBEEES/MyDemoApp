@@ -1,0 +1,25 @@
+[Unit]
+Description=Inventory + eBay server (SD card storage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=inventory
+Group=inventory
+WorkingDirectory=/opt/inventory
+Environment=NODE_ENV=production
+Environment=PORT=4000
+Environment=PROXY_HOST=0.0.0.0
+Environment=DATA_DIR=/opt/inventory/server-data
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/inventory/server-data
+
+[Install]
+WantedBy=multi-user.target

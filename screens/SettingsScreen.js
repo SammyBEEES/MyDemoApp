@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Button, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useServer } from '../contexts/ServerContext';
+import { testServerConnection } from '../services/inventoryApi';
 import { useTheme } from '../theme/ThemeProvider';
 
 const OPTIONS = [
@@ -11,8 +13,33 @@ const OPTIONS = [
 
 export default function SettingsScreen() {
   const { mode, setMode, colors } = useTheme();
+  const { config, clear } = useServer();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const [testing, setTesting] = useState(false);
+
+  const testConnection = async () => {
+    setTesting(true);
+    try {
+      await testServerConnection(config.url, config.key);
+      Alert.alert('Connected', 'The inventory server is reachable.');
+    } catch (error) {
+      Alert.alert('Connection failed', error.message || 'Could not reach the server.');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const changeServer = () => {
+    Alert.alert(
+      'Change server?',
+      'You will be asked for the server URL and key again. Your data stays on the server.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Change', onPress: () => clear() },
+      ]
+    );
+  };
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom + 16 }]}>
@@ -39,6 +66,22 @@ export default function SettingsScreen() {
           </Pressable>
         );
       })}
+
+      <Text style={[styles.sectionTitle, styles.serverTitle]}>Server</Text>
+      <View style={styles.serverCard}>
+        <Text style={styles.optionLabel}>{config.url || 'Not configured'}</Text>
+        <Text style={styles.optionDescription}>
+          Local inventory server on the Orange Pi. Data and photos stay there.
+        </Text>
+        <View style={styles.serverActions}>
+          <Button
+            title={testing ? 'Testing...' : 'Test Connection'}
+            onPress={testConnection}
+            disabled={testing}
+          />
+          <Button title="Change Server" color="#b00020" onPress={changeServer} />
+        </View>
+      </View>
     </View>
   );
 }
@@ -86,4 +129,13 @@ const createStyles = (colors) =>
       borderRadius: 5,
       backgroundColor: colors.primary,
     },
+    serverTitle: { marginTop: 12 },
+    serverCard: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      padding: 16,
+    },
+    serverActions: { marginTop: 12, gap: 10 },
   });

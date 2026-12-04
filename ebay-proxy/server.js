@@ -1,26 +1,40 @@
+import './env.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import axios from 'axios';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseStringPromise, Builder } from 'xml2js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const envPath = [
-  process.env.DOTENV_CONFIG_PATH,
-  path.resolve(__dirname, '../../.env'),
-  path.resolve(__dirname, '.env'),
-]
-  .filter(Boolean)
-  .map((candidate) => path.resolve(candidate))
-  .find((candidate) => fs.existsSync(candidate));
-if (envPath) dotenv.config({ path: envPath });
+import { createInventoryRouter, UPLOAD_DIR } from './inventory.js';
 
 const app = express();
-app.use(cors());
+const allowedOrigins = (
+  process.env.PROXY_ALLOWED_ORIGINS || 'http://localhost:8081,http://localhost:19006'
+)
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
+
+app.get('/', (req, res) => {
+  res
+    .type('text/plain')
+    .send('Inventory server is running. Use the inventory app, or /health for status.');
+});
+
+app.get('/health', (req, res) => {
+  res.json({ ok: true, service: 'inventory' });
+});
+
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '1d' }));
+app.use('/api/inventory', createInventoryRouter());
+
+const escapeXml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 
 const TOKEN = process.env.EBAY_AUTH_TOKEN || '';
 const SITE_ID = process.env.EBAY_SITE_ID || '0';
@@ -59,7 +73,7 @@ app.get('/api/debug', async (req, res) => {
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <GeteBayOfficialTimeRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <RequesterCredentials>
-    <eBayAuthToken>${TOKEN}</eBayAuthToken>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
   </RequesterCredentials>
   <Version>967</Version>
 </GeteBayOfficialTimeRequest>`;
@@ -76,7 +90,7 @@ app.get('/api/debug/myeBay', async (req, res) => {
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <GetMyeBaySellingRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <RequesterCredentials>
-    <eBayAuthToken>${TOKEN}</eBayAuthToken>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
   </RequesterCredentials>
   <ActiveList>
     <Include>true</Include>
@@ -103,7 +117,7 @@ app.get('/api/ebay/listings', async (req, res) => {
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <GetMyeBaySellingRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <RequesterCredentials>
-    <eBayAuthToken>${TOKEN}</eBayAuthToken>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
   </RequesterCredentials>
   <ActiveList>
     <Include>true</Include>
@@ -136,7 +150,7 @@ app.get('/api/ebay/listings', async (req, res) => {
 const buildGetItemXML = (itemId) => {
   const builder = new Builder({ headless: true, rootName: 'GetItemRequest' });
   const obj = {
-    xmlns: 'urn:ebay:apis:eBLBaseComponents',
+    $: { xmlns: 'urn:ebay:apis:eBLBaseComponents' },
     RequesterCredentials: {
       eBayAuthToken: TOKEN,
     },
@@ -164,17 +178,19 @@ app.get('/api/ebay/orders', async (req, res) => {
       return res.status(400).json({ error: 'Missing EBAY_AUTH_TOKEN' });
     }
     const orders = [];
+    const requestTime = Date.now();
+    // eBay's GetOrders API rejects CreateTimeFrom older than 90 days, so this
+    // is the maximum history available through this endpoint.
+    const createTimeTo = new Date(requestTime - 2 * 60 * 1000).toISOString();
+    const createTimeFrom = new Date(requestTime - 89 * 24 * 60 * 60 * 1000).toISOString();
     let pageNumber = 1;
     let hasMoreOrders = true;
-    const requestTime = Date.now();
-    const createTimeTo = new Date(requestTime - 2 * 60 * 1000).toISOString();
-    const createTimeFrom = new Date(requestTime - 90 * 24 * 60 * 60 * 1000).toISOString();
 
-    while (hasMoreOrders) {
+    while (hasMoreOrders && pageNumber <= 10) {
       const xml = `<?xml version="1.0" encoding="utf-8"?>
 <GetOrdersRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <RequesterCredentials>
-    <eBayAuthToken>${TOKEN}</eBayAuthToken>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
   </RequesterCredentials>
   <CreateTimeFrom>${createTimeFrom}</CreateTimeFrom>
   <CreateTimeTo>${createTimeTo}</CreateTimeTo>
@@ -232,6 +248,8 @@ app.get('/api/ebay/orders', async (req, res) => {
       hasMoreOrders = String(ordersResp.HasMoreOrders).toLowerCase() === 'true';
       pageNumber++;
     }
+
+    orders.sort((a, b) => new Date(b.createdDate || 0) - new Date(a.createdDate || 0));
     res.json({ orders });
   } catch (e) {
     res.status(502).json({ error: e.message || 'Failed to fetch eBay orders' });
@@ -241,7 +259,7 @@ app.get('/api/ebay/orders', async (req, res) => {
 const buildReviseInventoryStatusXML = (itemId, quantity) => {
   const builder = new Builder({ headless: true, rootName: 'ReviseInventoryStatusRequest' });
   const obj = {
-    xmlns: 'urn:ebay:apis:eBLBaseComponents',
+    $: { xmlns: 'urn:ebay:apis:eBLBaseComponents' },
     RequesterCredentials: {
       eBayAuthToken: TOKEN,
     },
@@ -267,6 +285,9 @@ app.post('/api/ebay/revise', async (req, res) => {
   }
 });
 
-app.listen(process.env.PORT || 4000, () => {
-  console.log('eBay proxy running on', process.env.PORT || 4000);
+const PORT = process.env.PORT || 4000;
+const HOST = process.env.PROXY_HOST || '0.0.0.0';
+
+app.listen(PORT, HOST, () => {
+  console.log(`eBay proxy running on http://${HOST}:${PORT}`);
 });

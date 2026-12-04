@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Image, Button, StyleSheet, Modal, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox } from '../services/inventoryRepo';
 import { useTheme } from '../theme/ThemeProvider';
@@ -14,37 +15,37 @@ export default function BoxItemsScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [boxes, setBoxes] = useState([]);
+  const boxId = box?.id;
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       await initDB();
-      if (box?.id) {
-        const data = await getItemsByBoxId(box.id);
+      if (boxId) {
+        const data = await getItemsByBoxId(boxId);
         setItems(data || []);
       }
       const allBoxes = await getAllBoxes();
-      setBoxes((allBoxes || []).filter((b) => b.id !== box?.id));
+      setBoxes((allBoxes || []).filter((b) => b.id !== boxId));
     } catch (e) {
       console.log(e);
     } finally {
       setLoading(false);
     }
-  };
+  }, [boxId]);
 
-  useEffect(() => {
-    const unsub = navigation.addListener('focus', load);
-    load();
-    return unsub;
-  }, [navigation]);
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   const moveAll = async (targetBox) => {
     try {
-      await moveAllItemsFromBox(box?.id, targetBox.id);
+      await moveAllItemsFromBox(boxId, targetBox.id);
       setModalVisible(false);
       Alert.alert('Moved', `All items moved to ${targetBox.name}`);
-      load();
       navigation.goBack();
-    } catch (e) {
+    } catch {
       Alert.alert('Error', 'Failed to move items');
     }
   };
