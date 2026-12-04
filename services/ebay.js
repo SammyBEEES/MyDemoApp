@@ -36,23 +36,34 @@ export const getEbayProxyUrl = async () => {
   return EBAY_PROXY_URL;
 };
 
+const request = async (url, options) => {
+  try {
+    return await fetch(url, options);
+  } catch (cause) {
+    const hint = url.startsWith('http://')
+      ? ' If the app is opened over https, the server address must be https too (browsers block mixed content).'
+      : '';
+    throw new Error(`Could not reach ${url}: ${cause.message}.${hint}`);
+  }
+};
+
 export const getEbayListings = async () => {
   const base = await getEbayProxyUrl();
-  const res = await fetch(`${base}/api/ebay/listings`);
+  const res = await request(`${base}/api/ebay/listings`);
   if (!res.ok) throw new Error('Failed to fetch listings');
   return res.json();
 };
 
 export const getEbayItem = async (itemId) => {
   const base = await getEbayProxyUrl();
-  const res = await fetch(`${base}/api/ebay/item/${itemId}`);
+  const res = await request(`${base}/api/ebay/item/${itemId}`);
   if (!res.ok) throw new Error('Failed to fetch item');
   return res.json();
 };
 
 export const reviseEbayInventory = async (itemId, quantity) => {
   const base = await getEbayProxyUrl();
-  const res = await fetch(`${base}/api/ebay/revise`, {
+  const res = await request(`${base}/api/ebay/revise`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ itemId, quantity }),
@@ -64,7 +75,7 @@ export const reviseEbayInventory = async (itemId, quantity) => {
 export const getEbayOrders = async () => {
   const base = await getEbayProxyUrl();
   const url = `${base}/api/ebay/orders`;
-  const res = await fetch(url);
+  const res = await request(url);
   const contentType = res.headers.get('content-type') || 'unknown content type';
   const body = await res.text();
   let data;
