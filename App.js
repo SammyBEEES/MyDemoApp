@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import {
   NavigationContainer,
   DefaultTheme as NavDefaultTheme,
   DarkTheme as NavDarkTheme,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import BoxesScreen from './screens/BoxesScreen';
@@ -23,6 +24,56 @@ import { ServerProvider, useServer } from './contexts/ServerContext';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
 
 const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
+
+const TAB_ICONS = {
+  Boxes: '📦',
+  Purchases: '🧾',
+  CompletedOrders: '💵',
+  Settings: '⚙️',
+};
+
+function MainTabs() {
+  const { colors } = useTheme();
+
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerStyle: { backgroundColor: colors.card },
+        headerTintColor: colors.text,
+        headerTitleStyle: { color: colors.text },
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarIcon: ({ color, size }) => (
+          <Text style={{ fontSize: size - 4, color }}>{TAB_ICONS[route.name]}</Text>
+        ),
+      })}
+    >
+      <Tab.Screen
+        name="Boxes"
+        component={BoxesScreen}
+        options={{ title: 'My Boxes', tabBarLabel: 'Boxes' }}
+      />
+      <Tab.Screen
+        name="Purchases"
+        component={PurchasesScreen}
+        options={{ title: 'Purchases', tabBarLabel: 'Purchases' }}
+      />
+      <Tab.Screen
+        name="CompletedOrders"
+        component={CompletedOrdersScreen}
+        options={{ title: 'eBay Sales', tabBarLabel: 'Sales' }}
+      />
+      <Tab.Screen
+        name="Settings"
+        component={SettingsScreen}
+        options={{ title: 'Settings', tabBarLabel: 'Settings' }}
+      />
+    </Tab.Navigator>
+  );
+}
 
 function AppNavigator() {
   const { colors, isDark } = useTheme();
@@ -53,24 +104,9 @@ function AppNavigator() {
           contentStyle: { backgroundColor: colors.background },
         }}
       >
-        <Stack.Screen
-          name="Boxes"
-          component={BoxesScreen}
-          options={({ navigation }) => ({
-            title: 'My Boxes',
-            headerRight: () => (
-              <Pressable onPress={() => navigation.navigate('Settings')} hitSlop={8}>
-                <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '600' }}>
-                  Settings
-                </Text>
-              </Pressable>
-            ),
-          })}
-        />
+        <Stack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
         <Stack.Screen name="BoxItems" component={BoxItemsScreen} options={{ title: 'Box Items' }} />
         <Stack.Screen name="AddItem" component={AddItemScreen} options={{ title: 'Add Item' }} />
-        <Stack.Screen name="CompletedOrders" component={CompletedOrdersScreen} options={{ title: 'eBay Sales Orders' }} />
-        <Stack.Screen name="Purchases" component={PurchasesScreen} options={{ title: 'Purchases' }} />
         <Stack.Screen
           name="PurchaseDetail"
           component={PurchaseDetailScreen}
@@ -83,7 +119,6 @@ function AppNavigator() {
         />
         <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: 'Item Details' }} />
         <Stack.Screen name="LinkEbay" component={LinkEbayScreen} options={{ title: 'Link to eBay' }} />
-        <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -95,16 +130,17 @@ function AppContent() {
 
   if (loading) {
     return (
-      <View
+      <Text
         style={{
           flex: 1,
           backgroundColor: colors.background,
-          alignItems: 'center',
-          justifyContent: 'center',
+          color: colors.muted,
+          textAlign: 'center',
+          marginTop: 80,
         }}
       >
-        <Text style={{ color: colors.muted }}>Loading...</Text>
-      </View>
+        Loading...
+      </Text>
     );
   }
 

@@ -171,27 +171,30 @@ export default function PurchasesScreen({ navigation }) {
         <Text style={styles.subtitle}>
           Total spent: {formatCurrency(total)} ({purchases.length} lot(s))
         </Text>
-        <View style={styles.actionButton}>
-          <Button title="New Purchase" onPress={openCreate} />
-        </View>
       </View>
       {loading ? (
         <Text style={styles.message}>Loading...</Text>
       ) : purchases.length === 0 ? (
         <Text style={styles.empty}>
-          No purchases yet. Create a purchase to group the items you bought in one lot.
+          No purchases yet. Tap the + button to record the items you bought in one lot.
         </Text>
       ) : (
         <FlatList
           data={purchases}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 96 }]}
         />
       )}
-      <View style={styles.buttonRow}>
-        <Button title="Back to Boxes" onPress={() => navigation.goBack()} />
-      </View>
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={openCreate}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel="New purchase"
+      >
+        <Text style={styles.fabIcon}>+</Text>
+      </TouchableOpacity>
 
       <Modal
         visible={modalVisible}
@@ -309,6 +312,23 @@ const createStyles = (colors) =>
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
     message: { color: colors.muted, marginTop: 20, textAlign: 'center' },
     empty: { textAlign: 'center', marginTop: 24, marginHorizontal: 24, color: colors.muted },
+    fab: {
+      position: 'absolute',
+      right: 20,
+      bottom: 20,
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      elevation: 6,
+      shadowColor: colors.shadow,
+      shadowOpacity: 0.25,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 3 },
+    },
+    fabIcon: { color: '#ffffff', fontSize: 32, fontWeight: '700', lineHeight: 34 },
     buttonRow: { flexDirection: 'row', justifyContent: 'center', margin: 16 },
     modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
     modal: {
