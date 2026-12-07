@@ -48,12 +48,13 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          height: 62 + insets.bottom,
-          paddingTop: 6,
-          paddingBottom: insets.bottom + 6,
+          height: 68 + insets.bottom,
+          paddingTop: 8,
+          paddingBottom: insets.bottom + 8,
         },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', lineHeight: 14 },
         tabBarIconStyle: { marginBottom: 2 },
+        tabBarItemStyle: { paddingVertical: 2 },
         tabBarIcon: ({ color }) => (
           <Text allowFontScaling={false} style={{ fontSize: 26, fontWeight: '700', color }}>
             {TAB_ICONS[route.name]}
@@ -64,7 +65,7 @@ function MainTabs() {
       <Tab.Screen
         name="Purchases"
         component={PurchasesScreen}
-        options={{ title: 'Purchases', tabBarLabel: 'Purchases' }}
+        options={{ title: 'Purchases', tabBarLabel: 'Buy' }}
       />
       <Tab.Screen
         name="Boxes"
