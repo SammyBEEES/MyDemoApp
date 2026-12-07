@@ -7,7 +7,7 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import BoxesScreen from './screens/BoxesScreen';
 import BoxItemsScreen from './screens/BoxItemsScreen';
@@ -27,14 +27,15 @@ const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 const TAB_ICONS = {
-  Boxes: '📦',
-  Purchases: '🧾',
-  CompletedOrders: '💵',
-  Settings: '⚙️',
+  Purchases: '$',
+  Boxes: '□',
+  CompletedOrders: '↑',
+  Settings: '≡',
 };
 
 function MainTabs() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tab.Navigator
@@ -44,22 +45,31 @@ function MainTabs() {
         headerTitleStyle: { color: colors.text },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        tabBarIcon: ({ color, size }) => (
-          <Text style={{ fontSize: size - 4, color }}>{TAB_ICONS[route.name]}</Text>
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
+          height: 62 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: insets.bottom + 6,
+        },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        tabBarIconStyle: { marginBottom: 2 },
+        tabBarIcon: ({ color }) => (
+          <Text allowFontScaling={false} style={{ fontSize: 26, fontWeight: '700', color }}>
+            {TAB_ICONS[route.name]}
+          </Text>
         ),
       })}
     >
       <Tab.Screen
-        name="Boxes"
-        component={BoxesScreen}
-        options={{ title: 'My Boxes', tabBarLabel: 'Boxes' }}
-      />
-      <Tab.Screen
         name="Purchases"
         component={PurchasesScreen}
         options={{ title: 'Purchases', tabBarLabel: 'Purchases' }}
+      />
+      <Tab.Screen
+        name="Boxes"
+        component={BoxesScreen}
+        options={{ title: 'My Boxes', tabBarLabel: 'Boxes' }}
       />
       <Tab.Screen
         name="CompletedOrders"
