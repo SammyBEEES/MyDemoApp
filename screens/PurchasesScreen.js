@@ -314,7 +314,7 @@ const createStyles = (colors) =>
     empty: { textAlign: 'center', marginTop: 24, marginHorizontal: 24, color: colors.muted },
     fab: {
       position: 'absolute',
-      right: 20,
+      left: 20,
       bottom: 20,
       width: 60,
       height: 60,

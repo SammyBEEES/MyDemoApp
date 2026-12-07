@@ -63,14 +63,14 @@ function MainTabs() {
       })}
     >
       <Tab.Screen
-        name="Purchases"
-        component={PurchasesScreen}
-        options={{ title: 'Purchases', tabBarLabel: 'Buy' }}
-      />
-      <Tab.Screen
         name="Boxes"
         component={BoxesScreen}
         options={{ title: 'My Boxes', tabBarLabel: 'Boxes' }}
+      />
+      <Tab.Screen
+        name="Purchases"
+        component={PurchasesScreen}
+        options={{ title: 'Purchases', tabBarLabel: 'Buy' }}
       />
       <Tab.Screen
         name="CompletedOrders"
