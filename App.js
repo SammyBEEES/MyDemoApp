@@ -20,6 +20,7 @@ import PendingUploadsScreen from './screens/PendingUploadsScreen';
 import LinkEbayScreen from './screens/LinkEbayScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import SearchScreen from './screens/SearchScreen';
+import ReportsScreen from './screens/ReportsScreen';
 import ServerSetupScreen from './screens/ServerSetupScreen';
 import { ServerProvider, useServer } from './contexts/ServerContext';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -31,6 +32,7 @@ const TAB_ICONS = {
   Purchases: '$',
   Boxes: '□',
   CompletedOrders: '↑',
+  Reports: '∑',
   Settings: '≡',
 };
 
@@ -89,6 +91,11 @@ function MainTabs() {
         name="CompletedOrders"
         component={CompletedOrdersScreen}
         options={{ title: 'eBay Sales', tabBarLabel: 'Sales' }}
+      />
+      <Tab.Screen
+        name="Reports"
+        component={ReportsScreen}
+        options={{ title: 'Reports', tabBarLabel: 'Reports' }}
       />
       <Tab.Screen
         name="Settings"

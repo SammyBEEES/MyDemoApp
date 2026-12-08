@@ -100,6 +100,11 @@ const ensureColumn = (table, column, definition) => {
 
 ensureColumn('items', 'status', "TEXT DEFAULT 'in_stock'");
 ensureColumn('items', 'soldAt', 'INTEGER');
+ensureColumn('items', 'condition', "TEXT DEFAULT 'New'");
+ensureColumn('items', 'listingStatus', "TEXT DEFAULT 'not_listed'");
+ensureColumn('items', 'photoUris', 'TEXT');
+ensureColumn('items', 'listedPrice', 'REAL');
+ensureColumn('items', 'listedAt', 'INTEGER');
 ensureColumn('sales', 'quantity', 'INTEGER DEFAULT 1');
 ensureColumn('sales', 'unitCost', 'REAL DEFAULT 0');
 ensureColumn('sales', 'costBasis', 'REAL DEFAULT 0');
@@ -204,14 +209,28 @@ const removeUpload = (value) => {
   }
 };
 
-const itemOut = (req, row) =>
-  row
-    ? {
-        ...row,
-        quantity: row.quantity ?? 1,
-        imageUri: row.imageUri ? displayUrl(req, row.imageUri) : null,
-      }
-    : null;
+const parsePhotoList = (value) => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+};
+
+const itemOut = (req, row) => {
+  if (!row) return null;
+  const photos = parsePhotoList(row.photoUris).map((uri) => displayUrl(req, uri));
+  return {
+    ...row,
+    quantity: row.quantity ?? 1,
+    condition: row.condition || 'New',
+    listingStatus: row.listingStatus || 'not_listed',
+    imageUri: row.imageUri ? displayUrl(req, row.imageUri) : photos[0] || null,
+    photos,
+  };
+};
 
 const purchaseOut = (req, row) =>
   row
@@ -388,8 +407,8 @@ export const createInventoryRouter = () => {
     db.prepare(
       `INSERT OR IGNORE INTO items
        (id, boxId, purchaseId, name, description, quantity, location, category, barcode, imageUri,
-        shippingStatus, ebayItemId, ebaySku, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        shippingStatus, ebayItemId, ebaySku, condition, listingStatus, photoUris, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       validBoxId(body.boxId),
@@ -404,6 +423,9 @@ export const createInventoryRouter = () => {
       body.shippingStatus || 'pending',
       body.ebayItemId || null,
       body.ebaySku || null,
+      body.condition || 'New',
+      body.listingStatus || 'not_listed',
+      Array.isArray(body.photoUris) ? JSON.stringify(body.photoUris) : body.photoUris || null,
       body.createdAt || timestamp,
       timestamp
     );
@@ -433,6 +455,11 @@ export const createInventoryRouter = () => {
     'ebaySku',
     'status',
     'soldAt',
+    'condition',
+    'listingStatus',
+    'photoUris',
+    'listedPrice',
+    'listedAt',
   ];
 
   router.patch('/items/:id', (req, res) => {
@@ -451,6 +478,8 @@ export const createInventoryRouter = () => {
           values.push(validBoxId(body[key]));
         } else if (key === 'purchaseId') {
           values.push(validPurchaseId(body[key]));
+        } else if (key === 'photoUris') {
+          values.push(Array.isArray(body[key]) ? JSON.stringify(body[key]) : body[key] || null);
         } else {
           values.push(body[key]);
         }
