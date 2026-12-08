@@ -89,6 +89,38 @@ app.get('/api/debug', async (req, res) => {
   }
 });
 
+app.get('/api/debug/policies', async (req, res) => {
+  try {
+    if (!TOKEN) return res.status(400).json({ error: 'Missing EBAY_AUTH_TOKEN' });
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<GetUserPreferencesRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <RequesterCredentials>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
+  </RequesterCredentials>
+  <ShowSellerProfilePreferences>true</ShowSellerProfilePreferences>
+  <Version>967</Version>
+</GetUserPreferencesRequest>`;
+    const resp = await axios.post(getEndpoint(), xml, { headers: buildHeaders('GetUserPreferences') });
+    const parsed = await parseStringPromise(resp.data, { explicitArray: false, ignoreAttrs: true });
+    const response = parsed?.GetUserPreferencesResponse;
+    if (response?.Ack === 'Failure') {
+      return res.status(400).json({ error: response?.Errors?.LongMessage || 'eBay rejected the request' });
+    }
+    const details = response?.SellerProfilePreferences?.SellerProfileDetails;
+    const list = details ? (Array.isArray(details) ? details : [details]) : [];
+    res.json({
+      profiles: list.map((profile) => ({
+        type: profile.ProfileType,
+        name: profile.ProfileName,
+        id: profile.ProfileID,
+        isDefault: String(profile.ProfileDefault) === 'true',
+      })),
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get('/api/debug/myeBay', async (req, res) => {
   try {
     const xml = `<?xml version="1.0" encoding="utf-8"?>
