@@ -188,19 +188,15 @@ app.get('/api/ebay/listings', async (req, res) => {
   }
 });
 
-const buildGetItemXML = (itemId) => {
-  const builder = new Builder({ headless: true, rootName: 'GetItemRequest' });
-  const obj = {
-    $: { xmlns: 'urn:ebay:apis:eBLBaseComponents' },
-    RequesterCredentials: {
-      eBayAuthToken: TOKEN,
-    },
-    ItemID: itemId,
-    DetailLevel: 'ReturnAll',
-    Version: '967',
-  };
-  return builder.buildObject(obj);
-};
+const buildGetItemXML = (itemId) => `<?xml version="1.0" encoding="utf-8"?>
+<GetItemRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <RequesterCredentials>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
+  </RequesterCredentials>
+  <ItemID>${escapeXml(itemId)}</ItemID>
+  <DetailLevel>ReturnAll</DetailLevel>
+  <Version>967</Version>
+</GetItemRequest>`;
 
 app.get('/api/ebay/item/:itemId', async (req, res) => {
   try {
