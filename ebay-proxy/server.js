@@ -664,10 +664,15 @@ app.get('/api/ebay/oauth/callback', async (req, res) => {
 app.get('/api/ebay/finances/transaction', async (req, res) => {
   try {
     const orderId = String(req.query.orderId || '');
-    if (!orderId) return res.status(400).json({ error: 'orderId required' });
+    const from = String(req.query.from || '');
+    const to = String(req.query.to || '');
+    let filter = '';
+    if (orderId) filter = `orderId:{${orderId}}`;
+    else if (from && to) filter = `transactionDate:[${from}..${to}]`;
+    if (!filter) return res.status(400).json({ error: 'orderId or from/to required' });
     const token = await getAccessToken();
     const resp = await axios.get(`${financesBase()}/transaction`, {
-      params: { filter: `orderId:{${orderId}}`, limit: 100 },
+      params: { filter, limit: Number(req.query.limit) || 100, offset: Number(req.query.offset) || 0 },
       headers: { Authorization: `Bearer ${token}` },
     });
     res.json(resp.data);
