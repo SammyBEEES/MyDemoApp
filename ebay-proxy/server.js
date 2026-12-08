@@ -381,19 +381,34 @@ const buildShippingXML = (shipping) => {
   const length = Number(shipping?.length ?? 10) || 10;
   const width = Number(shipping?.width ?? 8) || 8;
   const depth = Number(shipping?.depth ?? 4) || 4;
+  const variant = shipping?.variant || 'B';
 
-  return `<ShippingDetails>
-    <ShippingType>Calculated</ShippingType>
-    <CalculatedShippingRate>
-      <OriginatingPostalCode>${escapeXml(LISTING_POSTAL)}</OriginatingPostalCode>
+  const calcB = `<CalculatedShippingRate>
       <WeightMajor unit="lbs">${weightMajor}</WeightMajor>
       <WeightMinor unit="oz">${weightMinor}</WeightMinor>
+      <ShippingPackage>PackageThickEnvelope</ShippingPackage>
+      <PackageLength unit="in">${length}</PackageLength>
+      <PackageWidth unit="in">${width}</PackageWidth>
+      <PackageDepth unit="in">${depth}</PackageDepth>
+    </CalculatedShippingRate>`;
+
+  const calcD = `<CalculatedShippingRate>
+      <WeightMajor>${weightMajor}</WeightMajor>
+      <WeightMinor>${weightMinor}</WeightMinor>
       <ShippingPackage>PackageThickEnvelope</ShippingPackage>
       <PackageLength>${length}</PackageLength>
       <PackageWidth>${width}</PackageWidth>
       <PackageDepth>${depth}</PackageDepth>
-      <PackagingHandlingCosts currencyID="USD">0.00</PackagingHandlingCosts>
-    </CalculatedShippingRate>
+    </CalculatedShippingRate>`;
+
+  const calc = variant === 'D' ? calcD : calcB;
+  const postal =
+    variant === 'C' ? `<OriginatingPostalCode>${escapeXml(LISTING_POSTAL)}</OriginatingPostalCode>` : '';
+
+  return `<ShippingDetails>
+    <ShippingType>Calculated</ShippingType>
+    ${postal}
+    ${calc}
     <ShippingServiceOptions>
       <ShippingService>USPSParcel</ShippingService>
       <ShippingServicePriority>1</ShippingServicePriority>
