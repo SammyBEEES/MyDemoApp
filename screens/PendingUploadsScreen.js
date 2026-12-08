@@ -15,7 +15,7 @@ const KIND_LABELS = {
 };
 
 const fileName = (entry) => {
-  if (entry.kind === 'item') return entry.photo;
+  if (entry.kind === 'item') return (entry.photos || [])[0] || entry.photo;
   if (entry.kind === 'purchase') return (entry.photos || [])[0];
   return null;
 };

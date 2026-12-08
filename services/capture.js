@@ -7,7 +7,6 @@ import {
   deletePhoto,
   deletePhotoList,
   isRemotePhoto,
-  persistImage,
   prepareLocalImage,
   uploadPhotoList,
   uploadPreparedImage,
@@ -53,22 +52,28 @@ export const saveNewBox = async (box) => {
   return { id, queued: true };
 };
 
-export const saveNewItem = async (item, imageUri) => {
+export const saveNewItem = async (item, photoArg) => {
   const id = item.id || (await newId());
-  let uploadedUrl = null;
+  // Accepts a single uri (legacy) or a list of photos.
+  const photos = (Array.isArray(photoArg) ? photoArg : [photoArg]).filter(Boolean);
+  let uploadedUris = [];
+  let newlyUploaded = [];
 
   if (await serverReachable()) {
     try {
-      let imageUrl = imageUri || null;
-      if (imageUri && !isRemotePhoto(imageUri)) {
-        imageUrl = await persistImage(imageUri, 'item.jpg', 'items');
-        uploadedUrl = imageUrl;
-      }
-      await addItem({ ...item, id, imageUri: imageUrl });
+      const result = await uploadPhotoList(photos, 'items');
+      uploadedUris = result.uris;
+      newlyUploaded = result.newlyUploaded;
+      await addItem({
+        ...item,
+        id,
+        imageUri: uploadedUris[0] || null,
+        photoUris: uploadedUris,
+      });
       return { id, queued: false };
     } catch (error) {
       if (!canQueue(error)) {
-        if (uploadedUrl) await deletePhoto(uploadedUrl);
+        if (newlyUploaded.length > 0) await deletePhotoList(newlyUploaded);
         throw error;
       }
     }
@@ -76,18 +81,22 @@ export const saveNewItem = async (item, imageUri) => {
     throw offlineError();
   }
 
-  // If the photo reached the cloud but the record did not, reuse its URL so a
-  // retry cannot leave a broken reference or upload a duplicate.
-  let queuedPhoto = uploadedUrl || imageUri || null;
-  if (!uploadedUrl && imageUri && !isRemotePhoto(imageUri)) {
-    queuedPhoto = await prepareLocalImage(imageUri, 'items');
+  // If photos reached the cloud but the record did not, reuse their URLs so a
+  // retry cannot leave broken references or upload duplicates.
+  let queuedPhotos = [];
+  if (uploadedUris.length > 0) {
+    queuedPhotos = uploadedUris;
+  } else {
+    for (const uri of photos) {
+      queuedPhotos.push(isRemotePhoto(uri) ? uri : await prepareLocalImage(uri, 'items'));
+    }
   }
 
   await enqueuePendingUpload({
     id,
     kind: 'item',
     payload: { ...item, id },
-    photo: queuedPhoto,
+    photos: queuedPhotos,
     createdAt: Date.now(),
   });
   return { id, queued: true };
@@ -157,15 +166,26 @@ export const syncPendingUploads = async () => {
     if (entry.kind === 'box') {
       await addBox(entry.payload);
     } else if (entry.kind === 'item') {
-      let photo = entry.photo;
-      if (photo && !isRemotePhoto(photo)) {
-        photo = await uploadPreparedImage(photo, 'items');
-        await updatePendingUpload(entry.id, { photo });
+      const photos = Array.isArray(entry.photos)
+        ? [...entry.photos]
+        : entry.photo
+          ? [entry.photo]
+          : [];
+      const uris = [];
+      for (let index = 0; index < photos.length; index += 1) {
+        const original = photos[index];
+        if (!original) continue;
+        if (isRemotePhoto(original)) {
+          uris.push(original);
+          continue;
+        }
+        const uploaded = await uploadPreparedImage(original, 'items');
+        photos[index] = uploaded;
+        await updatePendingUpload(entry.id, { photos });
+        deleteLocalFile(original);
+        uris.push(uploaded);
       }
-      await addItem({ ...entry.payload, imageUri: photo || null });
-      if (entry.photo && !isRemotePhoto(entry.photo)) {
-        deleteLocalFile(entry.photo);
-      }
+      await addItem({ ...entry.payload, imageUri: uris[0] || null, photoUris: uris });
     } else if (entry.kind === 'purchase') {
       const photos = Array.isArray(entry.photos) ? [...entry.photos] : [];
       const uris = [];
@@ -193,11 +213,14 @@ export const syncPendingUploads = async () => {
 };
 
 export const discardPendingUpload = async (entry) => {
-  if (entry.kind === 'item' && entry.photo) {
-    if (isRemotePhoto(entry.photo)) {
-      await deletePhoto(entry.photo);
-    } else {
-      deleteLocalFile(entry.photo);
+  if (entry.kind === 'item') {
+    const photos = Array.isArray(entry.photos) ? entry.photos : entry.photo ? [entry.photo] : [];
+    for (const photo of photos) {
+      if (isRemotePhoto(photo)) {
+        await deletePhoto(photo);
+      } else {
+        deleteLocalFile(photo);
+      }
     }
   }
   if (entry.kind === 'purchase') {

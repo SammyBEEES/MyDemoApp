@@ -144,11 +144,18 @@ export default function ItemDetailScreen({ route, navigation }) {
   return (
     <>
     <ScrollView contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}>
-      {item.imageUri ? <Image source={{ uri: item.imageUri }} style={styles.image} /> : null}
+      {(item.photos?.length ? item.photos : item.imageUri ? [item.imageUri] : []).length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.gallery}>
+          {(item.photos?.length ? item.photos : [item.imageUri]).map((uri, index) => (
+            <Image key={`${uri}-${index}`} source={{ uri }} style={styles.galleryImage} />
+          ))}
+        </ScrollView>
+      ) : null}
       <Text style={styles.title}>{item.name}</Text>
       <View style={styles.card}>
         <DetailRow label="Description" value={item.description || '-'} styles={styles} />
         <DetailRow label="Quantity" value={String(item.quantity)} styles={styles} />
+        <DetailRow label="Condition" value={item.condition || 'New'} styles={styles} />
         <DetailRow label="Category" value={item.category || '-'} styles={styles} />
         <DetailRow label="Barcode" value={item.barcode || '-'} styles={styles} />
         {item.ebayItemId ? (
@@ -327,7 +334,8 @@ const createStyles = (colors) =>
     container: { padding: 16, backgroundColor: colors.background },
     empty: { color: colors.muted, textAlign: 'center', marginTop: 24 },
     title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
-    image: { width: '100%', height: 200, marginBottom: 12, borderRadius: 12 },
+    gallery: { marginBottom: 12 },
+    galleryImage: { width: 220, height: 180, borderRadius: 12, marginRight: 10 },
     card: {
       backgroundColor: colors.card,
       borderWidth: 1,

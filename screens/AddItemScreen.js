@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, Button, Image, ScrollView, StyleSheet, Pressable, Modal, FlatList } from 'react-native';
+  View, Text, TextInput, Button, ScrollView, StyleSheet, Pressable, Modal, FlatList } from 'react-native';
 import { Alert } from '../services/alert';
-import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initDB } from '../db/init';
@@ -10,6 +9,7 @@ import { getAllBoxes, getPurchases } from '../services/inventoryRepo';
 import { saveNewItem } from '../services/capture';
 import { lookupProduct } from '../services/barcodeLookup';
 import BarcodeScanner from '../components/BarcodeScanner';
+import PhotoPicker from '../components/PhotoPicker';
 import { useTheme } from '../theme/ThemeProvider';
 
 const LAST_BOX_KEY = 'inventory.lastBoxId';
@@ -32,7 +32,8 @@ export default function AddItemScreen({ route, navigation }) {
   const [quantity, setQuantity] = useState('1');
   const [category, setCategory] = useState('');
   const [barcode, setBarcode] = useState('');
-  const [imageUri, setImageUri] = useState(null);
+  const [photos, setPhotos] = useState([]);
+  const [condition, setCondition] = useState('New');
   const [boxId, setBoxId] = useState(initialBoxId || null);
   const [purchaseId, setPurchaseId] = useState(initialPurchaseId || null);
   const [boxes, setBoxes] = useState([]);
@@ -74,34 +75,6 @@ export default function AddItemScreen({ route, navigation }) {
   const selectedBox = boxes.find((box) => box.id === boxId) || null;
   const selectedPurchase = purchases.find((purchase) => purchase.id === purchaseId) || null;
 
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
-    }
-  };
-
-  const takePhoto = async () => {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (perm.status !== 'granted') {
-      Alert.alert('Permission needed', 'Camera permission required');
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setImageUri(result.assets[0].uri);
-    }
-  };
-
   const fillFromBarcode = async (code) => {
     const trimmed = String(code || '').trim();
     if (!trimmed) return;
@@ -116,7 +89,9 @@ export default function AddItemScreen({ route, navigation }) {
       setName((current) => (current.trim() ? current : product.name || ''));
       setDescription((current) => (current.trim() ? current : product.description || ''));
       setCategory((current) => (current.trim() ? current : product.category || ''));
-      setImageUri((current) => current || product.imageUrl || null);
+      if (product.imageUrl) {
+        setPhotos((current) => (current.length > 0 ? current : [product.imageUrl]));
+      }
       setLookupStatus(product.source ? `Filled in details from ${product.source}.` : 'Filled in details.');
     } catch {
       setLookupStatus('Product lookup failed. You can fill in the details manually.');
@@ -159,8 +134,9 @@ export default function AddItemScreen({ route, navigation }) {
           quantity: parseInt(quantity, 10) || 1,
           category: category.trim(),
           barcode: barcode.trim(),
+          condition,
         },
-        imageUri
+        photos
       );
       await rememberBox(boxId);
 
@@ -189,7 +165,8 @@ export default function AddItemScreen({ route, navigation }) {
     setQuantity('1');
     setCategory('');
     setBarcode('');
-    setImageUri(null);
+    setPhotos([]);
+    setCondition('New');
     setLookupStatus('');
   };
 
@@ -306,11 +283,26 @@ export default function AddItemScreen({ route, navigation }) {
         />
       </View>
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
-      {imageUri ? <Image source={{ uri: imageUri }} style={styles.image} /> : null}
-      <View style={styles.row}>
-        <Button title="Take Photo" onPress={takePhoto} />
-        <Button title="Pick Image" onPress={pickImage} />
+      <Text style={styles.label}>Condition</Text>
+      <View style={styles.conditionRow}>
+        {['New', 'Used', 'For parts'].map((option) => (
+          <Pressable
+            key={option}
+            onPress={() => setCondition(option)}
+            style={[styles.conditionOption, condition === option && styles.conditionOptionActive]}
+          >
+            <Text
+              style={[
+                styles.conditionText,
+                condition === option && styles.conditionTextActive,
+              ]}
+            >
+              {option}
+            </Text>
+          </Pressable>
+        ))}
       </View>
+      <PhotoPicker photos={photos} onChange={setPhotos} label="Photos" />
       <View style={styles.saveRow}>
         <Button
           title={saving ? 'Saving...' : 'Save'}
@@ -404,7 +396,18 @@ const createStyles = (colors) =>
     scanInput: { marginRight: 0 },
     lookupRow: { marginBottom: 10 },
     hint: { color: colors.muted, marginBottom: 10 },
-    image: { width: '100%', height: 200, marginBottom: 10, borderRadius: 10 },
+    conditionRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+    conditionOption: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+    },
+    conditionOptionActive: { borderColor: colors.primary, borderWidth: 2, paddingVertical: 9 },
+    conditionText: { color: colors.muted, fontWeight: '600' },
+    conditionTextActive: { color: colors.primary },
     row: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 12 },
     saveRow: { marginTop: 8 },
     modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
