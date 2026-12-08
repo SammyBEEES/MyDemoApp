@@ -95,23 +95,33 @@ const run = async () => {
     created += 1;
   }
 
-  // Real fees come from the Sell Finances API (falls back to an estimate).
-  const feeCache = new Map();
-  const feesForOrder = async (orderId) => {
-    if (!orderId) return undefined;
-    if (feeCache.has(orderId)) return feeCache.get(orderId);
+  // Real fees, label costs and gross amounts come from the Sell Finances API.
+  const financeCache = new Map();
+  const financesForOrder = async (orderId) => {
+    if (!orderId) return null;
+    if (financeCache.has(orderId)) return financeCache.get(orderId);
+    let value = null;
     try {
       const data = await api(`/api/ebay/finances/transaction?orderId=${encodeURIComponent(orderId)}`);
       const transactions = data?.transactions || [];
-      const total = transactions.reduce(
-        (sum, tx) => sum + Math.abs(Number(tx.totalFeeAmount?.value || 0)),
-        0
-      );
-      feeCache.set(orderId, total > 0 ? total : undefined);
+      let gross = 0;
+      let fee = 0;
+      let label = 0;
+      for (const tx of transactions) {
+        const amount = Math.abs(Number(tx.amount?.value || 0));
+        if (tx.transactionType === 'SALE') {
+          gross += Math.abs(Number(tx.totalFeeBasisAmount?.value || 0));
+          fee += Math.abs(Number(tx.totalFeeAmount?.value || 0));
+        } else if (tx.transactionType === 'SHIPPING_LABEL') {
+          label += amount;
+        }
+      }
+      if (gross > 0 || fee > 0) value = { gross, fee, label };
     } catch {
-      feeCache.set(orderId, undefined);
+      value = null;
     }
-    return feeCache.get(orderId);
+    financeCache.set(orderId, value);
+    return value;
   };
 
   let sales = 0;
@@ -137,16 +147,17 @@ const run = async () => {
       byEbayId.set(id, item);
     }
 
+    const money = await financesForOrder(order.orderId);
     const result = await api('/api/inventory/sales', {
       method: 'POST',
       body: JSON.stringify({
         itemId: item.id,
         quantity: Math.max(1, Number(order.quantity) || 1),
         channel: 'ebay',
-        salePrice: Number(order.price) || 0,
-        shippingCharged: Number(order.shippingCharged) || 0,
-        fees: await feesForOrder(order.orderId),
-        shippingCost: 0,
+        salePrice: money ? money.gross : Number(order.price) || 0,
+        shippingCharged: money ? 0 : Number(order.shippingCharged) || 0,
+        fees: money ? money.fee : undefined,
+        shippingCost: money ? money.label : 0,
         buyer: order.buyer || null,
         notes: order.orderId ? `eBay order ${order.orderId}` : null,
         soldDate: order.createdDate ? new Date(order.createdDate).getTime() : Date.now(),

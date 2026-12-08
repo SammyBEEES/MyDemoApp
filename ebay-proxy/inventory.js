@@ -597,15 +597,35 @@ export const createInventoryRouter = () => {
             .get(ebayOrderId, ebayTransactionId)
         : db.prepare('SELECT * FROM sales WHERE ebayOrderId = ?').get(ebayOrderId);
       if (existing) {
-        // Re-sync can fill in shipping that earlier runs did not know about.
+        // Re-sync fills in figures earlier runs did not know: buyer shipping,
+        // the real eBay fee, the label cost, and the gross sale amount.
+        const updates = {};
         const shipping = Number(body.shippingCharged) || 0;
         if (shipping > 0 && Number(existing.shippingCharged || 0) !== shipping) {
-          db.prepare('UPDATE sales SET shippingCharged = ?, updatedAt = ? WHERE id = ?').run(
-            shipping,
-            now(),
-            existing.id
-          );
-          existing.shippingCharged = shipping;
+          updates.shippingCharged = shipping;
+        }
+        const feesProvided =
+          body.fees !== undefined && body.fees !== null && String(body.fees).trim() !== '';
+        const fees = Number(body.fees) || 0;
+        if (feesProvided && Number(existing.fees || 0) !== fees) {
+          updates.fees = fees;
+          updates.feesEstimated = 0;
+        }
+        const labelCost = Number(body.shippingCost);
+        if (Number.isFinite(labelCost) && labelCost >= 0 && Number(existing.shippingCost || 0) !== labelCost) {
+          updates.shippingCost = labelCost;
+        }
+        const gross = Number(body.salePrice);
+        if (Number.isFinite(gross) && gross > 0 && Number(existing.salePrice || 0) !== gross) {
+          updates.salePrice = gross;
+        }
+
+        const keys = Object.keys(updates);
+        if (keys.length > 0) {
+          db.prepare(
+            `UPDATE sales SET ${keys.map((key) => `${key} = ?`).join(', ')}, updatedAt = ? WHERE id = ?`
+          ).run(...keys.map((key) => updates[key]), now(), existing.id);
+          Object.assign(existing, updates);
         }
         return res.json({
           sale: existing,
