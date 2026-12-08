@@ -196,6 +196,7 @@ const buildGetItemXML = (itemId) => {
       eBayAuthToken: TOKEN,
     },
     ItemID: itemId,
+    DetailLevel: 'ReturnAll',
     Version: '967',
   };
   return builder.buildObject(obj);
@@ -207,7 +208,15 @@ app.get('/api/ebay/item/:itemId', async (req, res) => {
     const xml = buildGetItemXML(req.params.itemId);
     const resp = await axios.post(getEndpoint(), xml, { headers: buildHeaders('GetItem') });
     const parsed = await parseStringPromise(resp.data, { explicitArray: false, ignoreAttrs: true });
-    res.json({ item: parsed?.GetItemResponse?.Item });
+    const response = parsed?.GetItemResponse;
+    if (!response || response.Ack === 'Failure' || !response.Item) {
+      return res.status(400).json({
+        error: response?.Errors?.LongMessage || 'GetItem returned no item',
+        ack: response?.Ack || null,
+        errors: response?.Errors || null,
+      });
+    }
+    res.json({ item: response.Item });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
