@@ -640,6 +640,7 @@ export const createInventoryRouter = () => {
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : 0;
     };
+    const channel = ['ebay', 'other', 'local'].includes(body.channel) ? body.channel : 'local';
     const salePriceValue = number(body.salePrice);
     const feesProvided =
       body.fees !== undefined && body.fees !== null && String(body.fees).trim() !== '';
@@ -654,7 +655,6 @@ export const createInventoryRouter = () => {
     const id = crypto.randomUUID();
     const timestamp = now();
     const soldDate = body.soldDate ? Number(body.soldDate) : timestamp;
-    const channel = ['ebay', 'other', 'local'].includes(body.channel) ? body.channel : 'local';
 
     db.exec('BEGIN');
     try {
