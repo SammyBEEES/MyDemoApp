@@ -95,6 +95,25 @@ const run = async () => {
     created += 1;
   }
 
+  // Real fees come from the Sell Finances API (falls back to an estimate).
+  const feeCache = new Map();
+  const feesForOrder = async (orderId) => {
+    if (!orderId) return undefined;
+    if (feeCache.has(orderId)) return feeCache.get(orderId);
+    try {
+      const data = await api(`/api/ebay/finances/transaction?orderId=${encodeURIComponent(orderId)}`);
+      const transactions = data?.transactions || [];
+      const total = transactions.reduce(
+        (sum, tx) => sum + Math.abs(Number(tx.totalFeeAmount?.value || 0)),
+        0
+      );
+      feeCache.set(orderId, total > 0 ? total : undefined);
+    } catch {
+      feeCache.set(orderId, undefined);
+    }
+    return feeCache.get(orderId);
+  };
+
   let sales = 0;
   let duplicates = 0;
   for (const order of orders) {
@@ -126,7 +145,7 @@ const run = async () => {
         channel: 'ebay',
         salePrice: Number(order.price) || 0,
         shippingCharged: Number(order.shippingCharged) || 0,
-        fees: 0,
+        fees: await feesForOrder(order.orderId),
         shippingCost: 0,
         buyer: order.buyer || null,
         notes: order.orderId ? `eBay order ${order.orderId}` : null,

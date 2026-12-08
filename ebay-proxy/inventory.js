@@ -621,10 +621,13 @@ export const createInventoryRouter = () => {
       return Number.isFinite(parsed) ? parsed : 0;
     };
     const salePriceValue = number(body.salePrice);
+    const feesProvided =
+      body.fees !== undefined && body.fees !== null && String(body.fees).trim() !== '';
     let feesValue = number(body.fees);
     let feesEstimated = body.feesEstimated ? 1 : 0;
-    // eBay fees are not in the order feed, so estimate them once (13.25% + $0.30).
-    if (channel === 'ebay' && feesValue === 0) {
+    // Only estimate when the caller had no fee data at all (eBay's order feed
+    // has none; the Finances API provides the real figure).
+    if (channel === 'ebay' && !feesProvided) {
       feesValue = Math.round((salePriceValue * 0.1325 + 0.3) * 100) / 100;
       feesEstimated = 1;
     }

@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import axios from 'axios';
 import { parseStringPromise, Builder } from 'xml2js';
-import { createInventoryRouter, UPLOAD_DIR, markItemListed } from './inventory.js';
+import { createInventoryRouter, UPLOAD_DIR, DATA_DIR, markItemListed } from './inventory.js';
 
 const app = express();
 // Behind `tailscale serve` (a loopback proxy) the TLS-terminated request arrives
@@ -556,6 +556,124 @@ const runListingCall = (callName) => async (req, res) => {
     res.status(500).json({ error: e.message });
   }
 };
+
+
+// ---- eBay OAuth (Sell Finances: real fees) ----
+const CLIENT_ID = process.env.EBAY_CLIENT_ID || '';
+const CLIENT_SECRET = process.env.EBAY_CLIENT_SECRET || '';
+const RUNAME = process.env.EBAY_RUNAME || '';
+const OAUTH_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.finances';
+const OAUTH_PATH = path.join(DATA_DIR, 'ebay-oauth.json');
+
+const readOauth = () => {
+  try {
+    return JSON.parse(fs.readFileSync(OAUTH_PATH, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+};
+const writeOauth = (data) => {
+  fs.writeFileSync(OAUTH_PATH, JSON.stringify(data, null, 2), { mode: 0o600 });
+};
+const isSandbox = () => ENV === 'sandbox';
+const authEndpoint = () =>
+  isSandbox() ? 'https://auth.sandbox.ebay.com/oauth2/authorize' : 'https://auth.ebay.com/oauth2/authorize';
+const tokenEndpoint = () =>
+  isSandbox()
+    ? 'https://api.sandbox.ebay.com/identity/v1/oauth2/token'
+    : 'https://api.ebay.com/identity/v1/oauth2/token';
+const financesBase = () =>
+  isSandbox() ? 'https://apiz.sandbox.ebay.com/sell/finances/v1' : 'https://apiz.ebay.com/sell/finances/v1';
+
+const getAccessToken = async () => {
+  const data = readOauth();
+  if (data.access_token && data.expires_at && Date.now() < data.expires_at - 60000) {
+    return data.access_token;
+  }
+  if (!data.refresh_token) {
+    throw new Error('eBay Finances is not connected. Open /api/ebay/oauth/start first.');
+  }
+  const basic = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: data.refresh_token,
+    scope: OAUTH_SCOPES,
+  }).toString();
+  const resp = await axios.post(tokenEndpoint(), body, {
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  const next = {
+    ...data,
+    access_token: resp.data.access_token,
+    expires_at: Date.now() + (Number(resp.data.expires_in) || 7200) * 1000,
+    refresh_token: resp.data.refresh_token || data.refresh_token,
+  };
+  writeOauth(next);
+  return next.access_token;
+};
+
+app.get('/api/ebay/oauth/status', (req, res) => {
+  const data = readOauth();
+  res.json({
+    configured: Boolean(CLIENT_ID && CLIENT_SECRET && RUNAME),
+    connected: Boolean(data.refresh_token),
+    expiresAt: data.expires_at || null,
+  });
+});
+
+app.get('/api/ebay/oauth/start', (req, res) => {
+  if (!CLIENT_ID || !RUNAME) {
+    return res.status(400).json({
+      error: 'Set EBAY_CLIENT_ID, EBAY_CLIENT_SECRET and EBAY_RUNAME in /opt/inventory/.env',
+    });
+  }
+  const url =
+    `${authEndpoint()}?client_id=${encodeURIComponent(CLIENT_ID)}` +
+    `&response_type=code&redirect_uri=${encodeURIComponent(RUNAME)}` +
+    `&scope=${encodeURIComponent(OAUTH_SCOPES)}`;
+  res.json({ url });
+});
+
+app.get('/api/ebay/oauth/callback', async (req, res) => {
+  try {
+    const code = String(req.query.code || '');
+    if (!code) return res.status(400).send('Missing code');
+    const basic = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: RUNAME,
+    }).toString();
+    const resp = await axios.post(tokenEndpoint(), body, {
+      headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
+    writeOauth({
+      refresh_token: resp.data.refresh_token,
+      access_token: resp.data.access_token,
+      expires_at: Date.now() + (Number(resp.data.expires_in) || 7200) * 1000,
+    });
+    res.send('<h1>eBay connected</h1><p>You can close this tab.</p>');
+  } catch (error) {
+    const detail = error.response?.data || error.message;
+    res.status(500).send(`<h1>eBay connection failed</h1><pre>${escapeXml(JSON.stringify(detail))}</pre>`);
+  }
+});
+
+app.get('/api/ebay/finances/transaction', async (req, res) => {
+  try {
+    const orderId = String(req.query.orderId || '');
+    if (!orderId) return res.status(400).json({ error: 'orderId required' });
+    const token = await getAccessToken();
+    const resp = await axios.get(`${financesBase()}/transaction`, {
+      params: { filter: `orderId:{${orderId}}`, limit: 100 },
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    res.json(resp.data);
+  } catch (error) {
+    const detail = error.response?.data || error.message;
+    res.status(error.response?.status || 500).json({ error: detail });
+  }
+});
 
 app.post('/api/ebay/verify-list', runListingCall('VerifyAddFixedPriceItem'));
 app.post('/api/ebay/list', runListingCall('AddFixedPriceItem'));

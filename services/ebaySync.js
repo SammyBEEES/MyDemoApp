@@ -106,7 +106,6 @@ export const syncEbayInventory = async ({ onProgress } = {}) => {
       channel: 'ebay',
       salePrice: Number(order.price) || 0,
       shippingCharged: Number(order.shippingCharged) || 0,
-      fees: 0,
       shippingCost: 0,
       buyer: order.buyer || null,
       notes: order.orderId ? `eBay order ${order.orderId}` : null,
