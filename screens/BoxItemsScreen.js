@@ -4,7 +4,7 @@ import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox } from '../services/inventoryRepo';
+import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox, getPurchases } from '../services/inventoryRepo';
 import { useTheme } from '../theme/ThemeProvider';
 
 export default function BoxItemsScreen({ route, navigation }) {
@@ -16,6 +16,7 @@ export default function BoxItemsScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [boxes, setBoxes] = useState([]);
+  const [purchases, setPurchases] = useState([]);
   const boxId = box?.id;
 
   const load = useCallback(async () => {
@@ -25,8 +26,9 @@ export default function BoxItemsScreen({ route, navigation }) {
         const data = await getItemsByBoxId(boxId);
         setItems(data || []);
       }
-      const allBoxes = await getAllBoxes();
+      const [allBoxes, purchaseData] = await Promise.all([getAllBoxes(), getPurchases()]);
       setBoxes((allBoxes || []).filter((b) => b.id !== boxId));
+      setPurchases(purchaseData || []);
     } catch (e) {
       console.log(e);
     } finally {
@@ -51,6 +53,20 @@ export default function BoxItemsScreen({ route, navigation }) {
     }
   };
 
+  const purchaseById = useMemo(
+    () => Object.fromEntries((purchases || []).map((p) => [p.id, p])),
+    [purchases]
+  );
+
+  const lotLabel = (item) => {
+    const purchase = purchaseById[item.purchaseId];
+    if (!purchase) return null;
+    return (
+      purchase.name?.trim() ||
+      `Lot ${purchase.purchaseDate ? new Date(purchase.purchaseDate).toLocaleDateString() : 'undated'}`
+    );
+  };
+
   const renderItem = ({ item }) => (
     <TouchableOpacity
       style={styles.item}
@@ -65,6 +81,7 @@ export default function BoxItemsScreen({ route, navigation }) {
       <View style={styles.info}>
         <Text style={styles.name}>{item.name}</Text>
         <Text style={styles.meta}>Qty: {item.quantity}</Text>
+        {lotLabel(item) ? <Text style={styles.lot}>{lotLabel(item)}</Text> : null}
       </View>
     </TouchableOpacity>
   );

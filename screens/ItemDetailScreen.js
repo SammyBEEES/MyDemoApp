@@ -163,6 +163,16 @@ export default function ItemDetailScreen({ route, navigation }) {
           <View style={styles.card}>
             <DetailRow label="Lot" value={purchaseLabel(purchase)} styles={styles} />
             <DetailRow label="Total paid" value={formatCurrency(purchase.cost)} styles={styles} />
+            {purchase.quantity ? (
+              <DetailRow label="Lot quantity" value={String(purchase.quantity)} styles={styles} />
+            ) : null}
+            {purchase.quantity ? (
+              <DetailRow
+                label="Cost per unit"
+                value={formatCurrency(purchase.cost / purchase.quantity)}
+                styles={styles}
+              />
+            ) : null}
             <DetailRow label="Date purchased" value={formatDate(purchase.purchaseDate)} styles={styles} />
             <DetailRow
               label="Distance driven"
