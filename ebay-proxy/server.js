@@ -588,6 +588,10 @@ const tokenEndpoint = () =>
     : 'https://api.ebay.com/identity/v1/oauth2/token';
 const financesBase = () =>
   isSandbox() ? 'https://apiz.sandbox.ebay.com/sell/finances/v1' : 'https://apiz.ebay.com/sell/finances/v1';
+const fulfillmentBase = () =>
+  isSandbox()
+    ? 'https://api.sandbox.ebay.com/sell/fulfillment/v1'
+    : 'https://api.ebay.com/sell/fulfillment/v1';
 
 const getAccessToken = async () => {
   const data = readOauth();
@@ -668,7 +672,7 @@ app.get('/api/ebay/fulfillment/orders', async (req, res) => {
     const to = String(req.query.to || '');
     if (!from || !to) return res.status(400).json({ error: 'from and to required' });
     const token = await getAccessToken();
-    const resp = await axios.get(`${financesBase().replace('/sell/finances/v1', '/sell/fulfillment/v1')}/order`, {
+    const resp = await axios.get(`${fulfillmentBase()}/order`, {
       params: {
         filter: `creationdate:[${from}..${to}]`,
         limit: Number(req.query.limit) || 200,
