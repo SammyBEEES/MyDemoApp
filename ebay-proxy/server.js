@@ -365,17 +365,13 @@ const buildShippingXML = (shipping) => {
   const type = shipping?.type === 'calculated' ? 'Calculated' : 'Flat';
   if (type === 'Flat') {
     const cost = Number(shipping?.cost ?? LISTING_SHIPPING_COST) || LISTING_SHIPPING_COST;
+    // Element order matters to eBay: Service, Cost, then Priority.
     return `<ShippingDetails>
       <ShippingType>Flat</ShippingType>
       <ShippingServiceOptions>
-        <ShippingServicePriority>1</ShippingServicePriority>
-        <ShippingService>USPSGroundAdvantage</ShippingService>
-        <ShippingServiceCost currencyID="USD">${cost.toFixed(2)}</ShippingServiceCost>
-      </ShippingServiceOptions>
-      <ShippingServiceOptions>
-        <ShippingServicePriority>2</ShippingServicePriority>
         <ShippingService>USPSPriority</ShippingService>
-        <ShippingServiceCost currencyID="USD">0.00</ShippingServiceCost>
+        <ShippingServiceCost currencyID="USD">${cost.toFixed(2)}</ShippingServiceCost>
+        <ShippingServicePriority>1</ShippingServicePriority>
       </ShippingServiceOptions>
     </ShippingDetails>`;
   }
