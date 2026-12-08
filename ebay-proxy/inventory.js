@@ -66,7 +66,40 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_items_boxId ON items(boxId);
   CREATE INDEX IF NOT EXISTS idx_items_purchaseId ON items(purchaseId);
+
+  CREATE TABLE IF NOT EXISTS sales (
+    id TEXT PRIMARY KEY NOT NULL,
+    itemId TEXT,
+    itemName TEXT,
+    channel TEXT NOT NULL DEFAULT 'local',
+    salePrice REAL NOT NULL DEFAULT 0,
+    shippingCharged REAL NOT NULL DEFAULT 0,
+    fees REAL NOT NULL DEFAULT 0,
+    shippingCost REAL NOT NULL DEFAULT 0,
+    buyer TEXT,
+    notes TEXT,
+    soldDate INTEGER,
+    createdAt INTEGER,
+    updatedAt INTEGER
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_sales_itemId ON sales(itemId);
 `);
+
+// Additive migrations for databases created before these columns existed.
+const ensureColumn = (table, column, definition) => {
+  try {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    if (!columns.some((c) => c.name === column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  } catch (error) {
+    console.error(`[inventory] migration failed for ${table}.${column}:`, error.message);
+  }
+};
+
+ensureColumn('items', 'status', "TEXT DEFAULT 'in_stock'");
+ensureColumn('items', 'soldAt', 'INTEGER');
 
 let fileConfig = {};
 try {
@@ -285,16 +318,40 @@ export const createInventoryRouter = () => {
   });
 
   router.get('/items', (req, res) => {
-    const { boxId, shippingStatus } = req.query;
+    const { boxId, shippingStatus, q } = req.query;
+    const term = String(q || '').trim();
     let rows;
-    if (boxId) {
-      rows = db.prepare('SELECT * FROM items WHERE boxId = ? ORDER BY createdAt DESC').all(boxId);
+    if (term) {
+      const like = `%${term}%`;
+      rows = db
+        .prepare(
+          `SELECT * FROM items
+           WHERE name LIKE ? OR description LIKE ? OR category LIKE ?
+              OR barcode LIKE ? OR ebayItemId LIKE ? OR ebaySku LIKE ?
+           ORDER BY updatedAt DESC
+           LIMIT 200`
+        )
+        .all(like, like, like, like, like, like);
+    } else if (boxId) {
+      rows = db
+        .prepare(
+          `SELECT * FROM items WHERE boxId = ? AND COALESCE(status, 'in_stock') != 'sold'
+           ORDER BY createdAt DESC`
+        )
+        .all(boxId);
     } else if (shippingStatus) {
       rows = db
-        .prepare('SELECT * FROM items WHERE shippingStatus = ? ORDER BY createdAt DESC')
+        .prepare(
+          `SELECT * FROM items WHERE shippingStatus = ? AND COALESCE(status, 'in_stock') != 'sold'
+           ORDER BY createdAt DESC`
+        )
         .all(shippingStatus);
-    } else {
+    } else if (req.query.includeSold === 'true') {
       rows = db.prepare('SELECT * FROM items ORDER BY createdAt DESC').all();
+    } else {
+      rows = db
+        .prepare(`SELECT * FROM items WHERE COALESCE(status, 'in_stock') != 'sold' ORDER BY createdAt DESC`)
+        .all();
     }
     res.json(rows.map((row) => itemOut(req, row)));
   });
@@ -349,6 +406,8 @@ export const createInventoryRouter = () => {
     'shippingStatus',
     'ebayItemId',
     'ebaySku',
+    'status',
+    'soldAt',
   ];
 
   router.patch('/items/:id', (req, res) => {
@@ -398,6 +457,76 @@ export const createInventoryRouter = () => {
     const row = db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Item not found' });
     res.json(itemOut(req, row));
+  });
+
+  // ---- Sales ----
+
+  router.get('/sales', (req, res) => {
+    const { itemId } = req.query;
+    const rows = itemId
+      ? db.prepare('SELECT * FROM sales WHERE itemId = ? ORDER BY soldDate DESC').all(itemId)
+      : db.prepare('SELECT * FROM sales ORDER BY soldDate DESC').all();
+    res.json(rows.map((row) => ({ ...row, itemName: row.itemName || '' })));
+  });
+
+  router.post('/sales', (req, res) => {
+    const body = req.body || {};
+    const item = body.itemId
+      ? db.prepare('SELECT * FROM items WHERE id = ?').get(body.itemId)
+      : null;
+    if (body.itemId && !item) return res.status(404).json({ error: 'Item not found' });
+
+    const quantity = Math.max(1, Number(body.quantity) || 1);
+    const number = (value) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const id = crypto.randomUUID();
+    const timestamp = now();
+    const soldDate = body.soldDate ? Number(body.soldDate) : timestamp;
+    const channel = ['ebay', 'other', 'local'].includes(body.channel) ? body.channel : 'local';
+
+    db.exec('BEGIN');
+    try {
+      db.prepare(
+        `INSERT INTO sales (id, itemId, itemName, channel, salePrice, shippingCharged, fees,
+                            shippingCost, buyer, notes, soldDate, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id,
+        item?.id ?? null,
+        item?.name ?? String(body.itemName || ''),
+        channel,
+        number(body.salePrice),
+        number(body.shippingCharged),
+        number(body.fees),
+        number(body.shippingCost),
+        body.buyer ? String(body.buyer) : null,
+        body.notes ? String(body.notes) : null,
+        soldDate,
+        timestamp,
+        timestamp
+      );
+
+      let updated = null;
+      if (item) {
+        const remaining = Math.max(0, (Number(item.quantity) || 0) - quantity);
+        const status = remaining > 0 ? item.status || 'in_stock' : 'sold';
+        db.prepare(
+          'UPDATE items SET quantity = ?, status = ?, soldAt = ?, updatedAt = ? WHERE id = ?'
+        ).run(remaining, status, remaining > 0 ? null : soldDate, timestamp, item.id);
+        updated = db.prepare('SELECT * FROM items WHERE id = ?').get(item.id);
+      }
+      db.exec('COMMIT');
+
+      res.status(201).json({
+        sale: db.prepare('SELECT * FROM sales WHERE id = ?').get(id),
+        item: itemOut(req, updated),
+      });
+    } catch (error) {
+      db.exec('ROLLBACK');
+      res.status(500).json({ error: error.message });
+    }
   });
 
   // ---- Purchases ----

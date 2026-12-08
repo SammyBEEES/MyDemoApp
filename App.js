@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Text } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import {
   NavigationContainer,
   DefaultTheme as NavDefaultTheme,
@@ -19,6 +19,7 @@ import PurchaseDetailScreen from './screens/PurchaseDetailScreen';
 import PendingUploadsScreen from './screens/PendingUploadsScreen';
 import LinkEbayScreen from './screens/LinkEbayScreen';
 import SettingsScreen from './screens/SettingsScreen';
+import SearchScreen from './screens/SearchScreen';
 import ServerSetupScreen from './screens/ServerSetupScreen';
 import { ServerProvider, useServer } from './contexts/ServerContext';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -65,7 +66,19 @@ function MainTabs() {
       <Tab.Screen
         name="Boxes"
         component={BoxesScreen}
-        options={{ title: 'My Boxes', tabBarLabel: 'Boxes' }}
+        options={({ navigation }) => ({
+          title: 'My Boxes',
+          tabBarLabel: 'Boxes',
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Search')}
+              hitSlop={10}
+              style={{ marginRight: 14 }}
+            >
+              <Text style={{ color: colors.primary, fontSize: 15, fontWeight: '600' }}>Search</Text>
+            </TouchableOpacity>
+          ),
+        })}
       />
       <Tab.Screen
         name="Purchases"
@@ -130,6 +143,7 @@ function AppNavigator() {
         />
         <Stack.Screen name="ItemDetail" component={ItemDetailScreen} options={{ title: 'Item Details' }} />
         <Stack.Screen name="LinkEbay" component={LinkEbayScreen} options={{ title: 'Link to eBay' }} />
+        <Stack.Screen name="Search" component={SearchScreen} options={{ title: 'Search Inventory' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

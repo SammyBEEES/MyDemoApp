@@ -1,9 +1,20 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, Image, StyleSheet, Button, ScrollView } from 'react-native';
+import {
+  View,
+  Text,
+  Image,
+  StyleSheet,
+  Button,
+  ScrollView,
+  Modal,
+  TextInput,
+  TouchableOpacity,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getPurchaseForItem } from '../services/inventoryRepo';
+import { getPurchaseForItem, recordSale } from '../services/inventoryRepo';
+import { Alert } from '../services/alert';
 import { useTheme } from '../theme/ThemeProvider';
 
 const DetailRow = ({ label, value, styles }) => (
@@ -24,6 +35,64 @@ export default function ItemDetailScreen({ route, navigation }) {
   const { item } = route.params || {};
   const [purchase, setPurchase] = useState(null);
   const itemId = item?.id;
+
+  const [saleOpen, setSaleOpen] = useState(false);
+  const [saleChannel, setSaleChannel] = useState('local');
+  const [salePrice, setSalePrice] = useState('');
+  const [shippingCharged, setShippingCharged] = useState('');
+  const [fees, setFees] = useState('');
+  const [shippingCost, setShippingCost] = useState('');
+  const [buyer, setBuyer] = useState('');
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const openSale = () => {
+    setSaleChannel('local');
+    setSalePrice('');
+    setShippingCharged('');
+    setFees('');
+    setShippingCost('');
+    setBuyer('');
+    setNotes('');
+    setSaleOpen(true);
+  };
+
+  const money = (value) => {
+    const parsed = parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
+  const netProceeds = money(salePrice) + money(shippingCharged) - money(fees) - money(shippingCost);
+
+  const saveSale = async () => {
+    if (saving) return;
+    if (!salePrice.trim() || money(salePrice) <= 0) {
+      Alert.alert('Sale price required', 'Enter what the buyer paid.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await recordSale({
+        itemId: item.id,
+        quantity: 1,
+        channel: saleChannel,
+        salePrice: money(salePrice),
+        shippingCharged: money(shippingCharged),
+        fees: money(fees),
+        shippingCost: money(shippingCost),
+        buyer: buyer.trim() || null,
+        notes: notes.trim() || null,
+        soldDate: Date.now(),
+      });
+      setSaleOpen(false);
+      Alert.alert('Sale recorded', `${item.name} marked as sold.`);
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not record sale', error.message || 'Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const loadPurchase = useCallback(async () => {
     if (!itemId) return;
@@ -59,6 +128,7 @@ export default function ItemDetailScreen({ route, navigation }) {
   const formatDate = (ts) => (ts ? new Date(ts).toLocaleDateString() : '-');
 
   return (
+    <>
     <ScrollView contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}>
       {item.imageUri ? <Image source={{ uri: item.imageUri }} style={styles.image} /> : null}
       <Text style={styles.title}>{item.name}</Text>
@@ -98,11 +168,123 @@ export default function ItemDetailScreen({ route, navigation }) {
         )}
       </View>
 
+      {item.status === 'sold' ? <Text style={styles.soldBadge}>Sold</Text> : null}
+
       <View style={styles.actions}>
         <Button title="Link to eBay Listing" onPress={() => navigation.navigate('LinkEbay', { item })} />
+        <Button title="Mark as Sold" color="#2e7d32" onPress={openSale} />
         <Button title="Back" onPress={() => navigation.goBack()} />
       </View>
     </ScrollView>
+    <Modal
+      visible={saleOpen}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setSaleOpen(false)}
+    >
+      <View style={styles.modalBg}>
+        <View style={styles.modal}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>
+            <Text style={styles.modalTitle}>Mark as sold</Text>
+
+            <Text style={styles.label}>Channel</Text>
+            <View style={styles.channels}>
+              {[
+                { key: 'local', label: 'Local' },
+                { key: 'ebay', label: 'eBay' },
+                { key: 'other', label: 'Other' },
+              ].map((option) => (
+                <TouchableOpacity
+                  key={option.key}
+                  style={[styles.channel, saleChannel === option.key && styles.channelActive]}
+                  onPress={() => setSaleChannel(option.key)}
+                >
+                  <Text
+                    style={[
+                      styles.channelText,
+                      saleChannel === option.key && styles.channelTextActive,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.label}>Sale price *</Text>
+            <TextInput
+              style={styles.input}
+              value={salePrice}
+              onChangeText={setSalePrice}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={styles.label}>Shipping charged to buyer</Text>
+            <TextInput
+              style={styles.input}
+              value={shippingCharged}
+              onChangeText={setShippingCharged}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={styles.label}>Fees (eBay / payment)</Text>
+            <TextInput
+              style={styles.input}
+              value={fees}
+              onChangeText={setFees}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={styles.label}>Shipping cost you paid</Text>
+            <TextInput
+              style={styles.input}
+              value={shippingCost}
+              onChangeText={setShippingCost}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={styles.label}>Buyer (optional)</Text>
+            <TextInput
+              style={styles.input}
+              value={buyer}
+              onChangeText={setBuyer}
+              placeholder="Name or username"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={styles.label}>Notes (optional)</Text>
+            <TextInput
+              style={[styles.input, styles.notesInput]}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+              placeholder="Where it sold, condition notes..."
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={styles.net}>Net: {formatCurrency(netProceeds)}</Text>
+
+            <View style={styles.modalActions}>
+              <Button
+                title={saving ? 'Saving...' : 'Record sale'}
+                onPress={saveSale}
+                disabled={saving}
+              />
+              <Button title="Cancel" onPress={() => setSaleOpen(false)} />
+            </View>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -134,4 +316,45 @@ const createStyles = (colors) =>
     section: { marginBottom: 16 },
     sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
     purchaseAction: { paddingVertical: 12 },
+    soldBadge: {
+      color: '#2e7d32',
+      fontWeight: '700',
+      fontSize: 15,
+      marginBottom: 12,
+    },
+    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 16 },
+    modal: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      maxHeight: '85%',
+    },
+    modalContent: { padding: 18 },
+    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      marginBottom: 10,
+      borderRadius: 8,
+    },
+    notesInput: { minHeight: 70, textAlignVertical: 'top' },
+    channels: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+    channel: {
+      flex: 1,
+      paddingVertical: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+    },
+    channelActive: { borderColor: colors.primary, borderWidth: 2, paddingVertical: 9 },
+    channelText: { color: colors.muted, fontWeight: '600' },
+    channelTextActive: { color: colors.primary },
+    net: { color: colors.text, fontWeight: '700', fontSize: 16, marginTop: 4, marginBottom: 12 },
+    modalActions: { gap: 10 },
   });

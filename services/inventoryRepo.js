@@ -106,6 +106,24 @@ export const getItemById = async (id) => {
   return items.find((item) => item.id === id) || null;
 };
 
+export const searchItems = async (term) => {
+  const query = (term || '').trim();
+  if (!query) return [];
+  const data = await apiRequest(`${INVENTORY}/items?q=${encodeURIComponent(query)}`);
+  return Array.isArray(data) ? data : [];
+};
+
+// Records a sale, decrements the item's quantity and marks it sold when the
+// remaining quantity reaches zero. Returns { sale, item }.
+export const recordSale = async (sale) =>
+  apiRequest(`${INVENTORY}/sales`, { method: 'POST', body: sale });
+
+export const getSales = async (options = {}) => {
+  const suffix = options.itemId ? `?itemId=${encodeURIComponent(options.itemId)}` : '';
+  const data = await apiRequest(`${INVENTORY}/sales${suffix}`);
+  return Array.isArray(data) ? data : [];
+};
+
 const ITEM_UPDATE_FIELDS = [
   'name',
   'description',
