@@ -106,15 +106,20 @@ app.get('/api/debug/policies', async (req, res) => {
     if (response?.Ack === 'Failure') {
       return res.status(400).json({ error: response?.Errors?.LongMessage || 'eBay rejected the request' });
     }
-    const details = response?.SellerProfilePreferences?.SellerProfileDetails;
+    const details = response?.SellerProfilePreferences?.SupportedSellerProfiles?.SupportedSellerProfile;
     const list = details ? (Array.isArray(details) ? details : [details]) : [];
+    const prefs = response?.SellerProfilePreferences;
     res.json({
+      optedIn: String(prefs?.SellerProfileOptedIn) === 'true',
       profiles: list.map((profile) => ({
         type: profile.ProfileType,
         name: profile.ProfileName,
         id: profile.ProfileID,
+        categoryGroup: profile.CategoryGroup?.CategoryName || null,
         isDefault: String(profile.ProfileDefault) === 'true',
       })),
+      // Only included when nothing was parsed, so we can see the real shape.
+      raw: list.length === 0 ? prefs || response?.Errors || null : undefined,
     });
   } catch (e) {
     res.status(500).json({ error: e.message });
