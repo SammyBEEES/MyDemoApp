@@ -29,6 +29,14 @@ import { ThemeProvider, useTheme } from './theme/ThemeProvider';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+const TAB_LABELS = {
+  Boxes: 'Boxes',
+  Purchases: 'Buy',
+  CompletedOrders: 'Sales',
+  Reports: 'Reports',
+  Settings: 'Settings',
+};
+
 const TAB_ICONS = {
   Purchases: '$',
   Boxes: '□',
@@ -52,13 +60,21 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          height: 68 + insets.bottom,
-          paddingTop: 8,
-          paddingBottom: insets.bottom + 8,
+          height: 64 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: insets.bottom + 4,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600', lineHeight: 14 },
         tabBarIconStyle: { marginBottom: 2 },
         tabBarItemStyle: { paddingVertical: 2 },
+        tabBarLabel: ({ color }) => (
+          <Text
+            allowFontScaling={false}
+            numberOfLines={1}
+            style={{ fontSize: 11, fontWeight: '600', color }}
+          >
+            {TAB_LABELS[route.name]}
+          </Text>
+        ),
         tabBarIcon: ({ color }) => (
           <Text allowFontScaling={false} style={{ fontSize: 26, fontWeight: '700', color }}>
             {TAB_ICONS[route.name]}
