@@ -32,11 +32,11 @@ export default function ItemDetailScreen({ route, navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { item } = route.params || {};
+  const { item, openSale: openSaleOnMount } = route.params || {};
   const [purchase, setPurchase] = useState(null);
   const itemId = item?.id;
 
-  const [saleOpen, setSaleOpen] = useState(false);
+  const [saleOpen, setSaleOpen] = useState(Boolean(openSaleOnMount));
   const [saleChannel, setSaleChannel] = useState('local');
   const [saleQuantity, setSaleQuantity] = useState('1');
   const [salePrice, setSalePrice] = useState('');
@@ -230,6 +230,7 @@ export default function ItemDetailScreen({ route, navigation }) {
               {[
                 { key: 'local', label: 'Local' },
                 { key: 'ebay', label: 'eBay' },
+                { key: 'reverb', label: 'Reverb' },
                 { key: 'other', label: 'Other' },
               ].map((option) => (
                 <TouchableOpacity
@@ -392,9 +393,9 @@ const createStyles = (colors) =>
       borderRadius: 8,
     },
     notesInput: { minHeight: 70, textAlignVertical: 'top' },
-    channels: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+    channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
     channel: {
-      flex: 1,
+      minWidth: '22%',
       paddingVertical: 10,
       borderRadius: 8,
       borderWidth: 1,

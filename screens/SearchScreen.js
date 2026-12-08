@@ -71,7 +71,17 @@ export default function SearchScreen({ navigation, route }) {
           </Text>
         ) : null}
       </View>
-      {item.status === 'sold' ? <Text style={styles.sold}>SOLD</Text> : null}
+      {item.status === 'sold' ? (
+        <Text style={styles.sold}>SOLD</Text>
+      ) : (
+        <TouchableOpacity
+          style={styles.sellButton}
+          onPress={() => navigation.navigate('ItemDetail', { item, openSale: true })}
+          hitSlop={6}
+        >
+          <Text style={styles.sellText}>Sell</Text>
+        </TouchableOpacity>
+      )}
     </TouchableOpacity>
   );
 
@@ -141,6 +151,14 @@ const createStyles = (colors) =>
     name: { fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 2 },
     meta: { color: colors.muted, fontSize: 13 },
     sold: { color: '#2e7d32', fontWeight: '700', fontSize: 12, marginLeft: 8 },
+    sellButton: {
+      marginLeft: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 8,
+      backgroundColor: '#2e7d32',
+    },
+    sellText: { color: '#ffffff', fontWeight: '700', fontSize: 13 },
     message: { color: colors.muted, textAlign: 'center', marginTop: 16 },
     error: { color: colors.error || '#b00020', textAlign: 'center', margin: 16 },
   });
