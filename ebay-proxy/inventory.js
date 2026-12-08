@@ -108,10 +108,12 @@ const ensureColumn = (table, column, definition) => {
     const columns = db.prepare(`PRAGMA table_info(${table})`).all();
     if (!columns.some((c) => c.name === column)) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+      return true;
     }
   } catch (error) {
     console.error(`[inventory] migration failed for ${table}.${column}:`, error.message);
   }
+  return false;
 };
 
 ensureColumn('items', 'status', "TEXT DEFAULT 'in_stock'");
@@ -127,6 +129,16 @@ ensureColumn('sales', 'unitCost', 'REAL DEFAULT 0');
 ensureColumn('sales', 'costBasis', 'REAL DEFAULT 0');
 ensureColumn('sales', 'ebayOrderId', 'TEXT');
 ensureColumn('sales', 'ebayTransactionId', 'TEXT');
+
+// One-time backfill: eBay sales synced before estimates existed get the
+// standard US fee applied and flagged as estimated.
+if (ensureColumn('sales', 'feesEstimated', 'INTEGER DEFAULT 0')) {
+  db.prepare(
+    `UPDATE sales
+     SET fees = ROUND(salePrice * 0.1325 + 0.30, 2), feesEstimated = 1
+     WHERE channel = 'ebay' AND COALESCE(fees, 0) = 0`
+  ).run();
+}
 
 db.exec(
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_ebay
@@ -585,6 +597,16 @@ export const createInventoryRouter = () => {
             .get(ebayOrderId, ebayTransactionId)
         : db.prepare('SELECT * FROM sales WHERE ebayOrderId = ?').get(ebayOrderId);
       if (existing) {
+        // Re-sync can fill in shipping that earlier runs did not know about.
+        const shipping = Number(body.shippingCharged) || 0;
+        if (shipping > 0 && Number(existing.shippingCharged || 0) !== shipping) {
+          db.prepare('UPDATE sales SET shippingCharged = ?, updatedAt = ? WHERE id = ?').run(
+            shipping,
+            now(),
+            existing.id
+          );
+          existing.shippingCharged = shipping;
+        }
         return res.json({
           sale: existing,
           item: item ? itemOut(req, item) : null,
@@ -598,6 +620,14 @@ export const createInventoryRouter = () => {
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : 0;
     };
+    const salePriceValue = number(body.salePrice);
+    let feesValue = number(body.fees);
+    let feesEstimated = body.feesEstimated ? 1 : 0;
+    // eBay fees are not in the order feed, so estimate them once (13.25% + $0.30).
+    if (channel === 'ebay' && feesValue === 0) {
+      feesValue = Math.round((salePriceValue * 0.1325 + 0.3) * 100) / 100;
+      feesEstimated = 1;
+    }
     const id = crypto.randomUUID();
     const timestamp = now();
     const soldDate = body.soldDate ? Number(body.soldDate) : timestamp;
@@ -608,17 +638,17 @@ export const createInventoryRouter = () => {
       db.prepare(
         `INSERT INTO sales (id, itemId, itemName, channel, quantity, salePrice, shippingCharged,
                             fees, shippingCost, unitCost, costBasis, buyer, notes, soldDate,
-                            ebayOrderId, ebayTransactionId, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                            ebayOrderId, ebayTransactionId, feesEstimated, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         item?.id ?? null,
         item?.name ?? String(body.itemName || ''),
         channel,
         quantity,
-        number(body.salePrice),
+        salePriceValue,
         number(body.shippingCharged),
-        number(body.fees),
+        feesValue,
         number(body.shippingCost),
         unitCost,
         costBasis,
@@ -627,6 +657,7 @@ export const createInventoryRouter = () => {
         soldDate,
         ebayOrderId,
         ebayTransactionId,
+        feesEstimated,
         timestamp,
         timestamp
       );

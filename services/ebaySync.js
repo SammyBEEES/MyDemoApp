@@ -105,7 +105,7 @@ export const syncEbayInventory = async ({ onProgress } = {}) => {
       quantity: Math.max(1, Number(order.quantity) || 1),
       channel: 'ebay',
       salePrice: Number(order.price) || 0,
-      shippingCharged: 0,
+      shippingCharged: Number(order.shippingCharged) || 0,
       fees: 0,
       shippingCost: 0,
       buyer: order.buyer || null,

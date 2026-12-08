@@ -273,6 +273,8 @@ app.get('/api/ebay/orders', async (req, res) => {
       for (const order of pageOrders) {
         const txArray = order.TransactionArray?.Transaction;
         const transactions = txArray ? (Array.isArray(txArray) ? txArray : [txArray]) : [];
+        const shippingCost = order.ShippingServiceSelected?.ShippingServiceCost;
+        const orderTotal = order.Total;
         for (const tx of transactions) {
           const transactionPrice = tx.TransactionPrice;
           orders.push({
@@ -292,6 +294,8 @@ app.get('/api/ebay/orders', async (req, res) => {
                 ? 'Paid'
                 : 'Awaiting payment',
             picture: upscalePicture(tx.Item?.PictureDetails?.GalleryURL),
+            shippingCharged: Number(shippingCost?._ || shippingCost || 0) || 0,
+            orderTotal: Number(orderTotal?._ || orderTotal || 0) || 0,
           });
         }
       }
