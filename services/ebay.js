@@ -47,9 +47,10 @@ const request = async (url, options) => {
   }
 };
 
-export const getEbayListings = async () => {
+export const getEbayListings = async (kind = 'active') => {
   const base = await getEbayProxyUrl();
-  const res = await request(`${base}/api/ebay/listings`);
+  const query = kind === 'active' ? '' : `?kind=${encodeURIComponent(kind)}`;
+  const res = await request(`${base}/api/ebay/listings${query}`);
   if (!res.ok) throw new Error('Failed to fetch listings');
   return res.json();
 };

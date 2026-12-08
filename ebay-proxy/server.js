@@ -155,24 +155,27 @@ app.get('/api/ebay/listings', async (req, res) => {
     if (!TOKEN) {
       return res.status(400).json({ error: 'Missing EBAY_AUTH_TOKEN' });
     }
+    // active | sold | unsold — all three are valid seeds for a new listing.
+    const kind = ['active', 'sold', 'unsold'].includes(req.query.kind) ? req.query.kind : 'active';
+    const listTag = { active: 'ActiveList', sold: 'SoldList', unsold: 'UnsoldList' }[kind];
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <GetMyeBaySellingRequest xmlns="urn:ebay:apis:eBLBaseComponents">
   <RequesterCredentials>
     <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
   </RequesterCredentials>
-  <ActiveList>
+  <${listTag}>
     <Include>true</Include>
     <Pagination>
       <EntriesPerPage>200</EntriesPerPage>
       <PageNumber>1</PageNumber>
     </Pagination>
-  </ActiveList>
+  </${listTag}>
   <Version>967</Version>
 </GetMyeBaySellingRequest>`;
     const resp = await axios.post(getEndpoint(), xml, { headers: buildHeaders('GetMyeBaySelling') });
     const parsed = await parseStringPromise(resp.data, { explicitArray: false, ignoreAttrs: true });
-    const items = parsed?.GetMyeBaySellingResponse?.ActiveList?.ItemArray?.Item;
-    if (!items) return res.json({ listings: [] });
+    const items = parsed?.GetMyeBaySellingResponse?.[listTag]?.ItemArray?.Item;
+    if (!items) return res.json({ kind, listings: [] });
     const list = Array.isArray(items) ? items : [items];
     const result = list.map((it) => ({
       itemId: it.ItemID,
@@ -181,8 +184,10 @@ app.get('/api/ebay/listings', async (req, res) => {
       quantity: Number(it.Quantity) || 0,
       price: it.SellingStatus?.CurrentPrice?._ || it.SellingStatus?.CurrentPrice,
       picture: upscalePicture(it.PictureDetails?.GalleryURL),
+      endedAt: it.SellingStatus?.EndTime || null,
+      status: kind,
     }));
-    res.json({ listings: result });
+    res.json({ kind, listings: result });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
