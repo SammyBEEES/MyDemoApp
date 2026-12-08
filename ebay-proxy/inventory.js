@@ -100,6 +100,9 @@ const ensureColumn = (table, column, definition) => {
 
 ensureColumn('items', 'status', "TEXT DEFAULT 'in_stock'");
 ensureColumn('items', 'soldAt', 'INTEGER');
+ensureColumn('sales', 'quantity', 'INTEGER DEFAULT 1');
+ensureColumn('sales', 'unitCost', 'REAL DEFAULT 0');
+ensureColumn('sales', 'costBasis', 'REAL DEFAULT 0');
 
 let fileConfig = {};
 try {
@@ -123,6 +126,28 @@ console.log(`[inventory] Photos:   ${UPLOAD_DIR}`);
 console.log(`[inventory] API key:  ${INVENTORY_KEY}`);
 
 const now = () => Date.now();
+
+// Per-unit cost of an item, derived from the purchase it came from: the lot's
+// total cost spread across every unit bought in that lot. Items without a
+// purchase (or a lot with no units) have no cost basis.
+const unitCostForItem = (item) => {
+  if (!item?.purchaseId) return 0;
+  const purchase = db
+    .prepare('SELECT cost, quantity FROM purchases WHERE id = ?')
+    .get(item.purchaseId);
+  if (!purchase) return 0;
+  // Prefer the lot quantity recorded on the purchase: it stays constant, while
+  // the sum of remaining item quantities shrinks as stock sells.
+  let units = Number(purchase.quantity) || 0;
+  if (units <= 0) {
+    const totals = db
+      .prepare('SELECT COALESCE(SUM(quantity), 0) AS units FROM items WHERE purchaseId = ?')
+      .get(item.purchaseId);
+    units = Number(totals?.units) || 0;
+  }
+  const cost = Number(purchase.cost) || 0;
+  return units > 0 ? cost / units : 0;
+};
 const baseUrl = (req) => `${req.protocol}://${req.get('host')}`;
 
 const parsePhotos = (value) => {
@@ -476,7 +501,11 @@ export const createInventoryRouter = () => {
       : null;
     if (body.itemId && !item) return res.status(404).json({ error: 'Item not found' });
 
-    const quantity = Math.max(1, Number(body.quantity) || 1);
+    const requested = Math.max(1, Number(body.quantity) || 1);
+    // Never sell more units than the item has (when it is linked to an item).
+    const quantity = item ? Math.min(requested, Math.max(1, Number(item.quantity) || 1)) : requested;
+    const unitCost = unitCostForItem(item);
+    const costBasis = unitCost * quantity;
     const number = (value) => {
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : 0;
@@ -489,18 +518,22 @@ export const createInventoryRouter = () => {
     db.exec('BEGIN');
     try {
       db.prepare(
-        `INSERT INTO sales (id, itemId, itemName, channel, salePrice, shippingCharged, fees,
-                            shippingCost, buyer, notes, soldDate, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO sales (id, itemId, itemName, channel, quantity, salePrice, shippingCharged,
+                            fees, shippingCost, unitCost, costBasis, buyer, notes, soldDate,
+                            createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         item?.id ?? null,
         item?.name ?? String(body.itemName || ''),
         channel,
+        quantity,
         number(body.salePrice),
         number(body.shippingCharged),
         number(body.fees),
         number(body.shippingCost),
+        unitCost,
+        costBasis,
         body.buyer ? String(body.buyer) : null,
         body.notes ? String(body.notes) : null,
         soldDate,

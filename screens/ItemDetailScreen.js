@@ -38,6 +38,7 @@ export default function ItemDetailScreen({ route, navigation }) {
 
   const [saleOpen, setSaleOpen] = useState(false);
   const [saleChannel, setSaleChannel] = useState('local');
+  const [saleQuantity, setSaleQuantity] = useState('1');
   const [salePrice, setSalePrice] = useState('');
   const [shippingCharged, setShippingCharged] = useState('');
   const [fees, setFees] = useState('');
@@ -48,6 +49,7 @@ export default function ItemDetailScreen({ route, navigation }) {
 
   const openSale = () => {
     setSaleChannel('local');
+    setSaleQuantity('1');
     setSalePrice('');
     setShippingCharged('');
     setFees('');
@@ -70,11 +72,17 @@ export default function ItemDetailScreen({ route, navigation }) {
       Alert.alert('Sale price required', 'Enter what the buyer paid.');
       return;
     }
+    const inStock = Math.max(1, Number(item.quantity) || 1);
+    const quantity = Math.max(1, parseInt(saleQuantity, 10) || 1);
+    if (quantity > inStock) {
+      Alert.alert('Too many', `Only ${inStock} in stock.`);
+      return;
+    }
     setSaving(true);
     try {
-      await recordSale({
+      const result = await recordSale({
         itemId: item.id,
-        quantity: 1,
+        quantity,
         channel: saleChannel,
         salePrice: money(salePrice),
         shippingCharged: money(shippingCharged),
@@ -84,8 +92,14 @@ export default function ItemDetailScreen({ route, navigation }) {
         notes: notes.trim() || null,
         soldDate: Date.now(),
       });
+      const sale = result?.sale || {};
+      const net = netProceeds;
+      const profit = net - (Number(sale.costBasis) || 0);
       setSaleOpen(false);
-      Alert.alert('Sale recorded', `${item.name} marked as sold.`);
+      Alert.alert(
+        'Sale recorded',
+        `${quantity} × ${item.name}\nNet: ${formatCurrency(net)}\nProfit: ${formatCurrency(profit)}`
+      );
       navigation.goBack();
     } catch (error) {
       Alert.alert('Could not record sale', error.message || 'Try again.');
@@ -210,6 +224,16 @@ export default function ItemDetailScreen({ route, navigation }) {
                 </TouchableOpacity>
               ))}
             </View>
+
+            <Text style={styles.label}>Quantity sold ({item.quantity} in stock)</Text>
+            <TextInput
+              style={styles.input}
+              value={saleQuantity}
+              onChangeText={setSaleQuantity}
+              keyboardType="numeric"
+              placeholder="1"
+              placeholderTextColor={colors.muted}
+            />
 
             <Text style={styles.label}>Sale price *</Text>
             <TextInput

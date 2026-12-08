@@ -244,7 +244,7 @@ export default function AddItemScreen({ route, navigation }) {
       />
       <View style={styles.inlineRow}>
         <View style={styles.quantityField}>
-          <Text style={styles.label}>Quantity</Text>
+          <Text style={styles.label}>Quantity (units)</Text>
           <TextInput
             style={styles.input}
             placeholder="1"
