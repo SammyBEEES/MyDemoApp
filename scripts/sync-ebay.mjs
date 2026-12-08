@@ -37,12 +37,19 @@ const api = async (pathname, options = {}) => {
 const key = (value) => (value ? String(value) : '');
 
 const run = async () => {
-  const [listingData, orderData, items, boxes] = await Promise.all([
+  const [listingData, orderData, items, boxes, existingSales] = await Promise.all([
     api('/api/ebay/listings'),
     api('/api/ebay/orders'),
     api('/api/inventory/items?includeSold=true'),
     api('/api/inventory/boxes'),
+    api('/api/inventory/sales'),
   ]);
+
+  const saleKey = (orderId, transactionId) => `${orderId || ''}|${transactionId || ''}`;
+  const saleByKey = new Map();
+  for (const sale of existingSales || []) {
+    saleByKey.set(saleKey(sale.ebayOrderId, sale.ebayTransactionId), sale);
+  }
 
   const listings = listingData?.listings || [];
   const orders = orderData?.orders || [];
@@ -147,23 +154,30 @@ const run = async () => {
       byEbayId.set(id, item);
     }
 
-    const money = await financesForOrder(order.orderId);
+    const known = saleByKey.get(saleKey(order.orderId, order.transactionId));
+    const needsFinances = !known || known.feesEstimated || !(Number(known.fees) > 0);
+    const money = needsFinances ? await financesForOrder(order.orderId) : null;
+    const body = {
+      itemId: item.id,
+      quantity: Math.max(1, Number(order.quantity) || 1),
+      channel: 'ebay',
+      salePrice: money ? money.gross : Number(order.price) || 0,
+      buyer: order.buyer || null,
+      notes: order.orderId ? `eBay order ${order.orderId}` : null,
+      soldDate: order.createdDate ? new Date(order.createdDate).getTime() : Date.now(),
+      ebayOrderId: order.orderId || null,
+      ebayTransactionId: order.transactionId || null,
+    };
+    if (money) {
+      body.shippingCharged = 0;
+      body.fees = money.fee;
+      body.shippingCost = money.label;
+    } else if (!known) {
+      body.shippingCharged = Number(order.shippingCharged) || 0;
+    }
     const result = await api('/api/inventory/sales', {
       method: 'POST',
-      body: JSON.stringify({
-        itemId: item.id,
-        quantity: Math.max(1, Number(order.quantity) || 1),
-        channel: 'ebay',
-        salePrice: money ? money.gross : Number(order.price) || 0,
-        shippingCharged: money ? 0 : Number(order.shippingCharged) || 0,
-        fees: money ? money.fee : undefined,
-        shippingCost: money ? money.label : 0,
-        buyer: order.buyer || null,
-        notes: order.orderId ? `eBay order ${order.orderId}` : null,
-        soldDate: order.createdDate ? new Date(order.createdDate).getTime() : Date.now(),
-        ebayOrderId: order.orderId || null,
-        ebayTransactionId: order.transactionId || null,
-      }),
+      body: JSON.stringify(body),
     });
     if (result?.skipped) duplicates += 1;
     else sales += 1;
