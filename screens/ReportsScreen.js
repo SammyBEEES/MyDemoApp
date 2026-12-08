@@ -69,17 +69,22 @@ export default function ReportsScreen() {
     const purchaseById = Object.fromEntries((purchases || []).map((p) => [p.id, p]));
     let value = 0;
     let units = 0;
+    let costed = 0;
+    let uncosted = 0;
     for (const item of items || []) {
       const qty = Number(item.quantity) || 0;
       if (qty <= 0) continue;
       units += qty;
       const purchase = purchaseById[item.purchaseId];
-      if (!purchase) continue;
-      const lotUnits = Number(purchase.quantity) || 0;
-      if (lotUnits <= 0) continue;
+      const lotUnits = Number(purchase?.quantity) || 0;
+      if (!purchase || lotUnits <= 0) {
+        uncosted += 1;
+        continue;
+      }
       value += ((Number(purchase.cost) || 0) / lotUnits) * qty;
+      costed += 1;
     }
-    return { value, units };
+    return { value, units, costed, uncosted };
   }, [items, purchases]);
 
   const boxById = useMemo(
@@ -120,7 +125,11 @@ export default function ReportsScreen() {
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Sales</Text>
             <Text style={styles.big}>{money(totals.profit)}</Text>
-            <Text style={styles.cardSub}>profit on {money(totals.revenue)} revenue</Text>
+            <Text style={styles.cardSub}>
+              {sales.length === 0
+                ? 'no sales recorded yet - mark an item as sold to start'
+                : `profit on ${money(totals.revenue)} revenue`}
+            </Text>
             <View style={styles.grid}>
               <View style={styles.gridItem}>
                 <Text style={styles.gridLabel}>Fees</Text>
@@ -143,13 +152,22 @@ export default function ReportsScreen() {
 
           <View style={styles.card}>
             <Text style={styles.cardLabel}>Inventory at cost</Text>
-            <Text style={styles.big}>{money(valuation.value)}</Text>
+            {valuation.costed > 0 ? (
+              <Text style={styles.big}>{money(valuation.value)}</Text>
+            ) : (
+              <Text style={styles.bigEmpty}>No cost data yet</Text>
+            )}
             <Text style={styles.cardSub}>
               {valuation.units} unit(s) across {items.length} item(s)
             </Text>
-            <Text style={styles.hint}>
-              Based on lot cost per unit. Items with no purchase (or no lot quantity) are excluded.
-            </Text>
+            {valuation.uncosted > 0 ? (
+              <Text style={styles.hint}>
+                {valuation.uncosted} item(s) have no purchase linked, so they have no cost basis.
+                Record a purchase and add the items to it to value them.
+              </Text>
+            ) : (
+              <Text style={styles.hint}>Based on each lot's cost divided by its quantity.</Text>
+            )}
           </View>
 
           <Text style={styles.sectionTitle}>Sales history</Text>
@@ -183,6 +201,7 @@ const createStyles = (colors) =>
     },
     cardLabel: { color: colors.muted, fontWeight: '700', textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.7 },
     big: { color: colors.text, fontSize: 30, fontWeight: '800', marginTop: 6 },
+    bigEmpty: { color: colors.muted, fontSize: 20, fontWeight: '700', marginTop: 8 },
     cardSub: { color: colors.muted, fontSize: 14, marginTop: 2 },
     hint: { color: colors.muted, fontSize: 12, marginTop: 10, fontStyle: 'italic' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },
