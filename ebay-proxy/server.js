@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import axios from 'axios';
 import { parseStringPromise, Builder } from 'xml2js';
-import { createInventoryRouter, UPLOAD_DIR } from './inventory.js';
+import { createInventoryRouter, UPLOAD_DIR, markItemListed } from './inventory.js';
 
 const app = express();
 // Behind `tailscale serve` (a loopback proxy) the TLS-terminated request arrives
@@ -511,6 +511,10 @@ const runListingCall = (callName) => async (req, res) => {
         ? response.Errors
         : [response.Errors]
       : [];
+
+    if (callName === 'AddFixedPriceItem' && body.itemId && response?.ItemID) {
+      markItemListed(body.itemId, response.ItemID, body.price);
+    }
 
     res.status(response?.Ack === 'Failure' ? 400 : 200).json({
       ack: response?.Ack || null,

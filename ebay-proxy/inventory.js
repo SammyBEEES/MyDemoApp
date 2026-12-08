@@ -20,6 +20,22 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL;');
 db.exec('PRAGMA synchronous = FULL;');
+
+
+// Called by the eBay listing route after a successful AddFixedPriceItem.
+export const markItemListed = (itemId, listingId, price) => {
+  try {
+    const timestamp = Date.now();
+    db.prepare(
+      `UPDATE items SET ebayItemId = ?, listingStatus = 'listed', listedPrice = ?, listedAt = ?, updatedAt = ?
+       WHERE id = ?`
+    ).run(String(listingId), Number(price) || 0, timestamp, timestamp, itemId);
+    return true;
+  } catch (error) {
+    console.error('[inventory] could not mark item listed:', error.message);
+    return false;
+  }
+};
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec(`
   CREATE TABLE IF NOT EXISTS boxes (

@@ -92,3 +92,20 @@ export const getEbayOrders = async () => {
   if (!res.ok) throw new Error(data.error || `eBay proxy request failed (HTTP ${res.status})`);
   return data;
 };
+
+const listingPost = async (path, payload) => {
+  const base = await getEbayProxyUrl();
+  const res = await request(`${base}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, ...data };
+};
+
+// Validates a listing with eBay without creating it (VerifyAddFixedPriceItem).
+export const verifyEbayListing = async (payload) => listingPost('/api/ebay/verify-list', payload);
+
+// Creates the listing (AddFixedPriceItem) and marks the item as listed.
+export const publishEbayListing = async (payload) => listingPost('/api/ebay/list', payload);
