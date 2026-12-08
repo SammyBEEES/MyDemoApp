@@ -156,6 +156,9 @@ export default function ItemDetailScreen({ route, navigation }) {
         <DetailRow label="Description" value={item.description || '-'} styles={styles} />
         <DetailRow label="Quantity" value={String(item.quantity)} styles={styles} />
         <DetailRow label="Condition" value={item.condition || 'New'} styles={styles} />
+        {Object.entries(item.specifics || {}).map(([key, value]) => (
+          <DetailRow key={key} label={key} value={String(value)} styles={styles} />
+        ))}
         <DetailRow label="Category" value={item.category || '-'} styles={styles} />
         <DetailRow label="Barcode" value={item.barcode || '-'} styles={styles} />
         {item.ebayItemId ? (

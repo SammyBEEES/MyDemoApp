@@ -103,6 +103,7 @@ ensureColumn('items', 'soldAt', 'INTEGER');
 ensureColumn('items', 'condition', "TEXT DEFAULT 'New'");
 ensureColumn('items', 'listingStatus', "TEXT DEFAULT 'not_listed'");
 ensureColumn('items', 'photoUris', 'TEXT');
+ensureColumn('items', 'specifics', 'TEXT');
 ensureColumn('items', 'listedPrice', 'REAL');
 ensureColumn('items', 'listedAt', 'INTEGER');
 ensureColumn('sales', 'quantity', 'INTEGER DEFAULT 1');
@@ -222,11 +223,20 @@ const parsePhotoList = (value) => {
 const itemOut = (req, row) => {
   if (!row) return null;
   const photos = parsePhotoList(row.photoUris).map((uri) => displayUrl(req, uri));
+  let specifics = {};
+  if (row.specifics) {
+    try {
+      specifics = JSON.parse(row.specifics) || {};
+    } catch {
+      specifics = {};
+    }
+  }
   return {
     ...row,
     quantity: row.quantity ?? 1,
     condition: row.condition || 'New',
     listingStatus: row.listingStatus || 'not_listed',
+    specifics,
     imageUri: row.imageUri ? displayUrl(req, row.imageUri) : photos[0] || null,
     photos,
   };
@@ -407,8 +417,9 @@ export const createInventoryRouter = () => {
     db.prepare(
       `INSERT OR IGNORE INTO items
        (id, boxId, purchaseId, name, description, quantity, location, category, barcode, imageUri,
-        shippingStatus, ebayItemId, ebaySku, condition, listingStatus, photoUris, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        shippingStatus, ebayItemId, ebaySku, condition, listingStatus, photoUris, specifics,
+        createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       validBoxId(body.boxId),
@@ -426,6 +437,7 @@ export const createInventoryRouter = () => {
       body.condition || 'New',
       body.listingStatus || 'not_listed',
       Array.isArray(body.photoUris) ? JSON.stringify(body.photoUris) : body.photoUris || null,
+      body.specifics && typeof body.specifics === 'object' ? JSON.stringify(body.specifics) : body.specifics || null,
       body.createdAt || timestamp,
       timestamp
     );
@@ -458,6 +470,7 @@ export const createInventoryRouter = () => {
     'condition',
     'listingStatus',
     'photoUris',
+    'specifics',
     'listedPrice',
     'listedAt',
   ];
@@ -480,6 +493,10 @@ export const createInventoryRouter = () => {
           values.push(validPurchaseId(body[key]));
         } else if (key === 'photoUris') {
           values.push(Array.isArray(body[key]) ? JSON.stringify(body[key]) : body[key] || null);
+        } else if (key === 'specifics') {
+          values.push(
+            body[key] && typeof body[key] === 'object' ? JSON.stringify(body[key]) : body[key] || null
+          );
         } else {
           values.push(body[key]);
         }

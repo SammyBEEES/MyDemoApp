@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, TextInput, Button, ScrollView, StyleSheet, Pressable, Modal, FlatList } from 'react-native';
+  View, Text, TextInput, Button, Image, ScrollView, StyleSheet, Pressable, Modal, FlatList } from 'react-native';
 import { Alert } from '../services/alert';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initDB } from '../db/init';
 import { getAllBoxes, getPurchases } from '../services/inventoryRepo';
 import { saveNewItem } from '../services/capture';
-import { lookupProduct } from '../services/barcodeLookup';
+import { lookupProduct, searchProducts } from '../services/barcodeLookup';
 import BarcodeScanner from '../components/BarcodeScanner';
 import PhotoPicker from '../components/PhotoPicker';
 import { useTheme } from '../theme/ThemeProvider';
@@ -34,6 +34,11 @@ export default function AddItemScreen({ route, navigation }) {
   const [barcode, setBarcode] = useState('');
   const [photos, setPhotos] = useState([]);
   const [condition, setCondition] = useState('New');
+  const [specifics, setSpecifics] = useState({});
+  const [productSearchOpen, setProductSearchOpen] = useState(false);
+  const [productQuery, setProductQuery] = useState('');
+  const [productResults, setProductResults] = useState([]);
+  const [searchingProduct, setSearchingProduct] = useState(false);
   const [boxId, setBoxId] = useState(initialBoxId || null);
   const [purchaseId, setPurchaseId] = useState(initialPurchaseId || null);
   const [boxes, setBoxes] = useState([]);
@@ -75,6 +80,39 @@ export default function AddItemScreen({ route, navigation }) {
   const selectedBox = boxes.find((box) => box.id === boxId) || null;
   const selectedPurchase = purchases.find((purchase) => purchase.id === purchaseId) || null;
 
+  const applyProduct = (product) => {
+    if (!product) return;
+    if (product.name) setName((current) => (current.trim() ? current : product.name));
+    if (product.description) {
+      setDescription((current) => (current.trim() ? current : product.description));
+    }
+    if (product.category) setCategory((current) => (current.trim() ? current : product.category));
+    if (product.barcode) setBarcode((current) => current || String(product.barcode));
+    if (product.imageUrl) {
+      setPhotos((current) => (current.length > 0 ? current : [product.imageUrl]));
+    }
+    if (product.specifics && Object.keys(product.specifics).length) {
+      setSpecifics((current) => ({ ...product.specifics, ...current }));
+    }
+  };
+
+  const runProductSearch = async () => {
+    const query = productQuery.trim();
+    if (!query || searchingProduct) return;
+    setSearchingProduct(true);
+    try {
+      const results = await searchProducts(query);
+      setProductResults(results);
+      if (results.length === 0) {
+        Alert.alert('No matches', 'Try fewer words, or enter the details manually.');
+      }
+    } catch {
+      Alert.alert('Search failed', 'Could not search for products right now.');
+    } finally {
+      setSearchingProduct(false);
+    }
+  };
+
   const fillFromBarcode = async (code) => {
     const trimmed = String(code || '').trim();
     if (!trimmed) return;
@@ -86,12 +124,7 @@ export default function AddItemScreen({ route, navigation }) {
         setLookupStatus('No product info found. You can fill in the details manually.');
         return;
       }
-      setName((current) => (current.trim() ? current : product.name || ''));
-      setDescription((current) => (current.trim() ? current : product.description || ''));
-      setCategory((current) => (current.trim() ? current : product.category || ''));
-      if (product.imageUrl) {
-        setPhotos((current) => (current.length > 0 ? current : [product.imageUrl]));
-      }
+      applyProduct(product);
       setLookupStatus(product.source ? `Filled in details from ${product.source}.` : 'Filled in details.');
     } catch {
       setLookupStatus('Product lookup failed. You can fill in the details manually.');
@@ -135,6 +168,7 @@ export default function AddItemScreen({ route, navigation }) {
           category: category.trim(),
           barcode: barcode.trim(),
           condition,
+          specifics,
         },
         photos
       );
@@ -167,6 +201,7 @@ export default function AddItemScreen({ route, navigation }) {
     setBarcode('');
     setPhotos([]);
     setCondition('New');
+    setSpecifics({});
     setLookupStatus('');
   };
 
@@ -281,8 +316,18 @@ export default function AddItemScreen({ route, navigation }) {
           onPress={() => fillFromBarcode(barcode)}
           disabled={lookingUp || !barcode.trim()}
         />
+        <Button title="Find by Name" onPress={() => setProductSearchOpen(true)} />
       </View>
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
+      {Object.keys(specifics).length ? (
+        <View style={styles.specificsBox}>
+          {Object.entries(specifics).map(([key, value]) => (
+            <Text key={key} style={styles.specificsText}>
+              {key}: {String(value)}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       <Text style={styles.label}>Condition</Text>
       <View style={styles.conditionRow}>
         {['New', 'Used', 'For parts'].map((option) => (
@@ -349,6 +394,65 @@ export default function AddItemScreen({ route, navigation }) {
         </View>
       </Modal>
 
+      <Modal
+        visible={productSearchOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setProductSearchOpen(false)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Find product</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Canon EOS 60D body"
+              placeholderTextColor={colors.muted}
+              value={productQuery}
+              onChangeText={setProductQuery}
+              autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={runProductSearch}
+            />
+            <Button
+              title={searchingProduct ? 'Searching...' : 'Search'}
+              onPress={runProductSearch}
+              disabled={searchingProduct}
+            />
+            <FlatList
+              data={productResults}
+              keyExtractor={(item, index) => `${item.name}-${index}`}
+              style={styles.productList}
+              renderItem={({ item }) => (
+                <Pressable
+                  style={styles.productRow}
+                  onPress={() => {
+                    applyProduct(item);
+                    setProductSearchOpen(false);
+                  }}
+                >
+                  {item.imageUrl ? (
+                    <Image source={{ uri: item.imageUrl }} style={styles.productThumb} />
+                  ) : (
+                    <View style={styles.productThumb} />
+                  )}
+                  <View style={styles.productInfo}>
+                    <Text style={styles.optionName} numberOfLines={2}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.optionMeta} numberOfLines={1}>
+                      {[item.specifics?.Brand, item.specifics?.Model, item.category]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                </Pressable>
+              )}
+            />
+            <Button title="Cancel" onPress={() => setProductSearchOpen(false)} />
+          </View>
+        </View>
+      </Modal>
+
       <BarcodeScanner
         key={scannerVisible ? 'scanner-open' : 'scanner-closed'}
         visible={scannerVisible}
@@ -394,8 +498,20 @@ const createStyles = (colors) =>
     flex: { flex: 1, marginBottom: 0 },
     scanRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
     scanInput: { marginRight: 0 },
-    lookupRow: { marginBottom: 10 },
+    lookupRow: { marginBottom: 10, gap: 8 },
     hint: { color: colors.muted, marginBottom: 10 },
+    specificsBox: { marginBottom: 12 },
+    specificsText: { color: colors.muted, fontSize: 13 },
+    productList: { maxHeight: 300, marginVertical: 10 },
+    productRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+    productThumb: {
+      width: 44,
+      height: 44,
+      borderRadius: 6,
+      marginRight: 10,
+      backgroundColor: colors.thumb,
+    },
+    productInfo: { flex: 1 },
     conditionRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
     conditionOption: {
       flex: 1,

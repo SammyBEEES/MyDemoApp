@@ -26,6 +26,15 @@ const firstCategory = (value) => {
   return parts[0] || '';
 };
 
+const specificsFromUpc = (item) => {
+  const out = {};
+  if (clean(item.brand)) out.Brand = clean(item.brand);
+  if (clean(item.model)) out.Model = clean(item.model);
+  if (clean(item.color)) out.Color = clean(item.color);
+  if (clean(item.size)) out.Size = clean(item.size);
+  return out;
+};
+
 const fromOpenFoodFacts = async (barcode) => {
   const data = await fetchJson(
     `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=product_name,brands,categories,quantity,image_url`
@@ -47,6 +56,10 @@ const fromOpenFoodFacts = async (barcode) => {
     category: firstCategory(product.categories),
     imageUrl: clean(product.image_url) || null,
     source: 'Open Food Facts',
+    specifics: {
+      ...(clean(product.brands) ? { Brand: clean(product.brands) } : {}),
+      ...(clean(product.quantity) ? { Size: clean(product.quantity) } : {}),
+    },
   };
 };
 
@@ -74,6 +87,15 @@ const fromOpenLibrary = async (barcode) => {
     category: 'Books',
     imageUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : null,
     source: 'Open Library',
+    specifics: {
+      ...(Array.isArray(data.authors) && data.authors[0]?.name
+        ? { Author: clean(data.authors[0].name) }
+        : {}),
+      ...(Array.isArray(data.publishers) && data.publishers[0]
+        ? { Publisher: clean(data.publishers[0]) }
+        : {}),
+      ...(clean(data.publish_date) ? { Published: clean(data.publish_date) } : {}),
+    },
   };
 };
 
@@ -96,6 +118,7 @@ const fromUpcItemDb = async (barcode) => {
     category: firstCategory(item.category),
     imageUrl: imageUrl || null,
     source: 'UPCitemdb',
+    specifics: specificsFromUpc(item),
   };
 };
 
@@ -114,4 +137,28 @@ export const lookupProduct = async (barcode) => {
   }
 
   return null;
+};
+
+// Free-text product search (used when an item has no barcode to scan).
+export const searchProducts = async (query) => {
+  const text = String(query || '').trim();
+  if (!text) return [];
+
+  const data = await fetchJson(
+    `https://api.upcitemdb.com/prod/trial/search?s=${encodeURIComponent(text)}&match_mode=0&type=product`
+  );
+  const items = data && Array.isArray(data.items) ? data.items : [];
+
+  return items
+    .slice(0, 10)
+    .map((item) => ({
+      barcode: clean(item.upc) || clean(item.ean) || '',
+      name: clean(item.title),
+      description: clean(item.description),
+      category: firstCategory(item.category),
+      imageUrl: Array.isArray(item.images) && item.images.length ? clean(item.images[0]) : null,
+      source: 'UPCitemdb',
+      specifics: specificsFromUpc(item),
+    }))
+    .filter((result) => result.name);
 };
