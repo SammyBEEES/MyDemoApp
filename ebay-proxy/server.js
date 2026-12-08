@@ -339,6 +339,202 @@ app.post('/api/ebay/revise', async (req, res) => {
 const PORT = process.env.PORT || 4000;
 const HOST = process.env.PROXY_HOST || '0.0.0.0';
 
+
+// ---- Listing ----
+// Selling is fixed price (GTC) with inline shipping, matching how this account
+// already lists on ebay.com. No business policies are involved.
+
+const LISTING_LOCATION = process.env.EBAY_LOCATION || 'Auburn, Massachusetts';
+const LISTING_POSTAL = process.env.EBAY_POSTAL_CODE || '01501';
+const LISTING_SHIPPING_COST = Number(process.env.EBAY_SHIPPING_COST || 8.95);
+const CONDITION_IDS = { New: '1000', Used: '3000', 'For parts': '7000' };
+
+const buildItemSpecificsXML = (specifics) => {
+  const entries = Object.entries(specifics || {}).filter(([, value]) => String(value || '').trim());
+  if (entries.length === 0) return '';
+  const rows = entries
+    .map(
+      ([name, value]) =>
+        `<NameValueList><Name>${escapeXml(name)}</Name><Value>${escapeXml(String(value))}</Value></NameValueList>`
+    )
+    .join('');
+  return `<ItemSpecifics>${rows}</ItemSpecifics>`;
+};
+
+const buildShippingXML = (shipping) => {
+  const type = shipping?.type === 'calculated' ? 'Calculated' : 'Flat';
+  if (type === 'Flat') {
+    const cost = Number(shipping?.cost ?? LISTING_SHIPPING_COST) || LISTING_SHIPPING_COST;
+    return `<ShippingDetails>
+      <ShippingType>Flat</ShippingType>
+      <ShippingServiceOptions>
+        <ShippingServicePriority>1</ShippingServicePriority>
+        <ShippingService>USPSGroundAdvantage</ShippingService>
+        <ShippingServiceCost currencyID="USD">${cost.toFixed(2)}</ShippingServiceCost>
+      </ShippingServiceOptions>
+      <ShippingServiceOptions>
+        <ShippingServicePriority>2</ShippingServicePriority>
+        <ShippingService>USPSPriority</ShippingService>
+        <ShippingServiceCost currencyID="USD">0.00</ShippingServiceCost>
+      </ShippingServiceOptions>
+    </ShippingDetails>`;
+  }
+  const weightMajor = Number(shipping?.weightMajor ?? 1) || 1;
+  const weightMinor = Number(shipping?.weightMinor ?? 0) || 0;
+  return `<ShippingDetails>
+    <ShippingType>Calculated</ShippingType>
+    <CalculatedShippingRate>
+      <OriginatingPostalCode>${escapeXml(LISTING_POSTAL)}</OriginatingPostalCode>
+      <WeightMajor unit="lbs">${weightMajor}</WeightMajor>
+      <WeightMinor unit="oz">${weightMinor}</WeightMinor>
+      <ShippingPackage>PackageThickEnvelope</ShippingPackage>
+      <PackageLength>${Number(shipping?.length ?? 10) || 10}</PackageLength>
+      <PackageWidth>${Number(shipping?.width ?? 8) || 8}</PackageWidth>
+      <PackageDepth>${Number(shipping?.depth ?? 4) || 4}</PackageDepth>
+    </CalculatedShippingRate>
+    <ShippingServiceOptions>
+      <ShippingServicePriority>1</ShippingServicePriority>
+      <ShippingService>USPSParcel</ShippingService>
+    </ShippingServiceOptions>
+  </ShippingDetails>`;
+};
+
+const buildListingItemXML = (body) => {
+  const conditionId = CONDITION_IDS[body.condition] || CONDITION_IDS.New;
+  const pictures = (Array.isArray(body.pictures) ? body.pictures : []).filter(Boolean);
+  const pictureXml =
+    pictures.length > 0
+      ? `<PictureDetails>${pictures
+          .map((url) => `<PictureURL>${escapeXml(url)}</PictureURL>`)
+          .join('')}</PictureDetails>`
+      : '';
+  // Inside CDATA, so escape only the terminator, not the text.
+  const description = `<div>${String(body.description || body.title || '')
+    .split('\n')
+    .join('<br/>')
+    .replace(/\]\]>/g, ']]&gt;')}</div>`;
+
+  return `<Item>
+    <Title>${escapeXml(String(body.title || '').slice(0, 80))}</Title>
+    <Description><![CDATA[${description}]]></Description>
+    <PrimaryCategory><CategoryID>${escapeXml(String(body.categoryId || '261068'))}</CategoryID></PrimaryCategory>
+    <StartPrice currencyID="USD">${Number(body.price || 0).toFixed(2)}</StartPrice>
+    <ConditionID>${conditionId}</ConditionID>
+    <Quantity>${Math.max(1, Number(body.quantity) || 1)}</Quantity>
+    <ListingType>FixedPriceItem</ListingType>
+    <ListingDuration>GTC</ListingDuration>
+    <Country>US</Country>
+    <Currency>USD</Currency>
+    <Location>${escapeXml(LISTING_LOCATION)}</Location>
+    <PostalCode>${escapeXml(LISTING_POSTAL)}</PostalCode>
+    <DispatchTimeMax>3</DispatchTimeMax>
+    ${buildShippingXML(body.shipping)}
+    <ReturnPolicy><ReturnsAcceptedOption>ReturnsNotAccepted</ReturnsAcceptedOption></ReturnPolicy>
+    ${pictureXml}
+    ${buildItemSpecificsXML(body.specifics)}
+  </Item>`;
+};
+
+const uploadPictureToEbay = async (filePath) => {
+  const data = fs.readFileSync(filePath);
+  const boundary = `MIMEBoundary${Date.now()}${Math.random().toString(16).slice(2)}`;
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<UploadSiteHostedPicturesRequest xmlns="urn:ebay:apis:eBLBaseComponents">
+  <RequesterCredentials>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
+  </RequesterCredentials>
+  <PictureName>inventory</PictureName>
+</UploadSiteHostedPicturesRequest>`;
+
+  const head =
+    `--${boundary}\r\n` +
+    'Content-Type: application/xop+xml; charset=UTF-8; type="text/xml"\r\n' +
+    'Content-Transfer-Encoding: binary\r\n' +
+    'Content-ID: <0.0@ebay.com>\r\n\r\n';
+  const mid =
+    `\r\n--${boundary}\r\n` +
+    'Content-Type: image/jpeg\r\n' +
+    'Content-Transfer-Encoding: binary\r\n' +
+    'Content-ID: <image@ebay.com>\r\n\r\n';
+  const tail = `\r\n--${boundary}--\r\n`;
+
+  const payload = Buffer.concat([Buffer.from(head + xml + mid, 'utf8'), data, Buffer.from(tail, 'utf8')]);
+
+  const resp = await axios.post(getEndpoint(), payload, {
+    headers: {
+      ...buildHeaders('UploadSiteHostedPictures'),
+      'Content-Type': `multipart/related; boundary="${boundary}"`,
+    },
+    maxBodyLength: Infinity,
+    maxContentLength: Infinity,
+  });
+  const parsed = await parseStringPromise(resp.data, { explicitArray: false, ignoreAttrs: true });
+  const response = parsed?.UploadSiteHostedPicturesResponse;
+  if (!response || response.Ack === 'Failure') {
+    throw new Error(response?.Errors?.LongMessage || 'eBay rejected the picture upload');
+  }
+  return response?.SiteHostedPictureDetails?.FullURL || null;
+};
+
+const runListingCall = (callName) => async (req, res) => {
+  try {
+    if (!TOKEN) return res.status(400).json({ error: 'Missing EBAY_AUTH_TOKEN' });
+    const body = req.body || {};
+    if (!body.title || !body.price) {
+      return res.status(400).json({ error: 'title and price are required' });
+    }
+
+    const pictures = [];
+    for (const picture of Array.isArray(body.pictures) ? body.pictures : []) {
+      if (!picture) continue;
+      if (/^https?:\/\//i.test(picture)) {
+        pictures.push(picture);
+        continue;
+      }
+      const name = path.basename(String(picture));
+      const filePath = path.join(UPLOAD_DIR, name);
+      if (!fs.existsSync(filePath)) continue;
+      const hosted = await uploadPictureToEbay(filePath);
+      if (hosted) pictures.push(hosted);
+    }
+
+    const xml = `<?xml version="1.0" encoding="utf-8"?>
+<${callName}Request xmlns="urn:ebay:apis:eBLBaseComponents">
+  <RequesterCredentials>
+    <eBayAuthToken>${escapeXml(TOKEN)}</eBayAuthToken>
+  </RequesterCredentials>
+  ${buildListingItemXML({ ...body, pictures })}
+  <Version>967</Version>
+</${callName}Request>`;
+
+    const resp = await axios.post(getEndpoint(), xml, { headers: buildHeaders(callName) });
+    const parsed = await parseStringPromise(resp.data, { explicitArray: false, ignoreAttrs: true });
+    const response = parsed?.[`${callName}Response`];
+    const errors = response?.Errors
+      ? Array.isArray(response.Errors)
+        ? response.Errors
+        : [response.Errors]
+      : [];
+
+    res.status(response?.Ack === 'Failure' ? 400 : 200).json({
+      ack: response?.Ack || null,
+      itemId: response?.ItemID || null,
+      fees: response?.Fees || null,
+      errors: errors.map((error) => ({
+        code: error.ErrorCode,
+        severity: error.SeverityCode,
+        message: error.LongMessage || error.ShortMessage,
+      })),
+      pictures,
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+};
+
+app.post('/api/ebay/verify-list', runListingCall('VerifyAddFixedPriceItem'));
+app.post('/api/ebay/list', runListingCall('AddFixedPriceItem'));
+
 app.listen(PORT, HOST, () => {
   console.log(`eBay proxy running on http://${HOST}:${PORT}`);
 });
