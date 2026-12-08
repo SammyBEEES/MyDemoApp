@@ -26,6 +26,9 @@ export default function ListEbayScreen({ route, navigation }) {
   const [quantity, setQuantity] = useState(String(item?.quantity || 1));
   const [condition, setCondition] = useState(item?.condition || 'New');
   const [categoryId, setCategoryId] = useState('261068');
+  const [weightMajor, setWeightMajor] = useState('1');
+  const [weightMinor, setWeightMinor] = useState('0');
+  const [dims, setDims] = useState({ length: '10', width: '8', depth: '4' });
   const [specifics, setSpecifics] = useState(() => ({
     Type: '',
     Brand: '',
@@ -53,7 +56,14 @@ export default function ListEbayScreen({ route, navigation }) {
       Object.entries(specifics).filter(([, value]) => String(value || '').trim())
     ),
     pictures,
-    shipping: { type: 'flat' },
+    shipping: {
+      type: 'calculated',
+      weightMajor: Number(weightMajor) || 0,
+      weightMinor: Number(weightMinor) || 0,
+      length: Number(dims.length) || 0,
+      width: Number(dims.width) || 0,
+      depth: Number(dims.depth) || 0,
+    },
   });
 
   const validate = () => {
@@ -95,7 +105,7 @@ export default function ListEbayScreen({ route, navigation }) {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.hint}>
-        {pictures.length} photo(s) · fixed price, GTC · ships from Massachusetts
+        {pictures.length} photo(s) · fixed price, GTC · calculated shipping from Massachusetts
       </Text>
 
       <Text style={styles.label}>Title</Text>
@@ -134,6 +144,45 @@ export default function ListEbayScreen({ route, navigation }) {
         onChangeText={setCategoryId}
         keyboardType="numeric"
       />
+
+      <Text style={styles.sectionTitle}>Shipping (calculated)</Text>
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Text style={styles.label}>Weight (lb)</Text>
+          <TextInput
+            style={styles.input}
+            value={weightMajor}
+            onChangeText={setWeightMajor}
+            keyboardType="numeric"
+          />
+        </View>
+        <View style={styles.half}>
+          <Text style={styles.label}>Weight (oz)</Text>
+          <TextInput
+            style={styles.input}
+            value={weightMinor}
+            onChangeText={setWeightMinor}
+            keyboardType="numeric"
+          />
+        </View>
+      </View>
+      <View style={styles.row}>
+        {[
+          ['length', 'Length (in)'],
+          ['width', 'Width (in)'],
+          ['depth', 'Height (in)'],
+        ].map(([field, label]) => (
+          <View key={field} style={styles.half}>
+            <Text style={styles.label}>{label}</Text>
+            <TextInput
+              style={styles.input}
+              value={dims[field]}
+              onChangeText={(value) => setDims((current) => ({ ...current, [field]: value }))}
+              keyboardType="decimal-pad"
+            />
+          </View>
+        ))}
+      </View>
 
       <Text style={styles.sectionTitle}>Item specifics</Text>
       {SPECIFIC_FIELDS.map(([field, placeholder]) => (

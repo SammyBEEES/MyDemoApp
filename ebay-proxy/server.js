@@ -362,10 +362,10 @@ const buildItemSpecificsXML = (specifics) => {
 };
 
 const buildShippingXML = (shipping) => {
-  const type = shipping?.type === 'calculated' ? 'Calculated' : 'Flat';
+  // Calculated is the default: it mirrors how this account already lists.
+  const type = shipping?.type === 'flat' ? 'Flat' : 'Calculated';
   if (type === 'Flat') {
     const cost = Number(shipping?.cost ?? LISTING_SHIPPING_COST) || LISTING_SHIPPING_COST;
-    // Element order matters to eBay: Service, Cost, then Priority.
     return `<ShippingDetails>
       <ShippingType>Flat</ShippingType>
       <ShippingServiceOptions>
@@ -375,8 +375,13 @@ const buildShippingXML = (shipping) => {
       </ShippingServiceOptions>
     </ShippingDetails>`;
   }
-  const weightMajor = Number(shipping?.weightMajor ?? 1) || 1;
-  const weightMinor = Number(shipping?.weightMinor ?? 0) || 0;
+
+  const weightMajor = Math.max(0, Number(shipping?.weightMajor ?? 1) || 0);
+  const weightMinor = Math.max(0, Number(shipping?.weightMinor ?? 0) || 0);
+  const length = Number(shipping?.length ?? 10) || 10;
+  const width = Number(shipping?.width ?? 8) || 8;
+  const depth = Number(shipping?.depth ?? 4) || 4;
+
   return `<ShippingDetails>
     <ShippingType>Calculated</ShippingType>
     <CalculatedShippingRate>
@@ -384,13 +389,14 @@ const buildShippingXML = (shipping) => {
       <WeightMajor unit="lbs">${weightMajor}</WeightMajor>
       <WeightMinor unit="oz">${weightMinor}</WeightMinor>
       <ShippingPackage>PackageThickEnvelope</ShippingPackage>
-      <PackageLength>${Number(shipping?.length ?? 10) || 10}</PackageLength>
-      <PackageWidth>${Number(shipping?.width ?? 8) || 8}</PackageWidth>
-      <PackageDepth>${Number(shipping?.depth ?? 4) || 4}</PackageDepth>
+      <PackageLength>${length}</PackageLength>
+      <PackageWidth>${width}</PackageWidth>
+      <PackageDepth>${depth}</PackageDepth>
+      <PackagingHandlingCosts currencyID="USD">0.00</PackagingHandlingCosts>
     </CalculatedShippingRate>
     <ShippingServiceOptions>
-      <ShippingServicePriority>1</ShippingServicePriority>
       <ShippingService>USPSParcel</ShippingService>
+      <ShippingServicePriority>1</ShippingServicePriority>
     </ShippingServiceOptions>
   </ShippingDetails>`;
 };
