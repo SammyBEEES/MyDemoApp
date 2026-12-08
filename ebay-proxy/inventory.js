@@ -125,6 +125,14 @@ ensureColumn('items', 'listedAt', 'INTEGER');
 ensureColumn('sales', 'quantity', 'INTEGER DEFAULT 1');
 ensureColumn('sales', 'unitCost', 'REAL DEFAULT 0');
 ensureColumn('sales', 'costBasis', 'REAL DEFAULT 0');
+ensureColumn('sales', 'ebayOrderId', 'TEXT');
+ensureColumn('sales', 'ebayTransactionId', 'TEXT');
+
+db.exec(
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_ebay
+   ON sales(ebayOrderId, ebayTransactionId)
+   WHERE ebayOrderId IS NOT NULL;`
+);
 
 let fileConfig = {};
 try {
@@ -566,6 +574,24 @@ export const createInventoryRouter = () => {
     const requested = Math.max(1, Number(body.quantity) || 1);
     // Never sell more units than the item has (when it is linked to an item).
     const quantity = item ? Math.min(requested, Math.max(1, Number(item.quantity) || 1)) : requested;
+    const ebayOrderId = body.ebayOrderId ? String(body.ebayOrderId) : null;
+    const ebayTransactionId = body.ebayTransactionId ? String(body.ebayTransactionId) : null;
+
+    // eBay sync can run repeatedly: never record the same order line twice.
+    if (ebayOrderId) {
+      const existing = ebayTransactionId
+        ? db
+            .prepare('SELECT * FROM sales WHERE ebayOrderId = ? AND ebayTransactionId = ?')
+            .get(ebayOrderId, ebayTransactionId)
+        : db.prepare('SELECT * FROM sales WHERE ebayOrderId = ?').get(ebayOrderId);
+      if (existing) {
+        return res.json({
+          sale: existing,
+          item: item ? itemOut(req, item) : null,
+          skipped: true,
+        });
+      }
+    }
     const unitCost = unitCostForItem(item);
     const costBasis = unitCost * quantity;
     const number = (value) => {
@@ -582,8 +608,8 @@ export const createInventoryRouter = () => {
       db.prepare(
         `INSERT INTO sales (id, itemId, itemName, channel, quantity, salePrice, shippingCharged,
                             fees, shippingCost, unitCost, costBasis, buyer, notes, soldDate,
-                            createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                            ebayOrderId, ebayTransactionId, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         item?.id ?? null,
@@ -599,6 +625,8 @@ export const createInventoryRouter = () => {
         body.buyer ? String(body.buyer) : null,
         body.notes ? String(body.notes) : null,
         soldDate,
+        ebayOrderId,
+        ebayTransactionId,
         timestamp,
         timestamp
       );

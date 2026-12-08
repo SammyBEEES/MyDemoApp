@@ -106,6 +106,11 @@ export const getItemById = async (id) => {
   return items.find((item) => item.id === id) || null;
 };
 
+export const getAllItemsIncludingSold = async () => {
+  const data = await apiRequest(`${INVENTORY}/items?includeSold=true`);
+  return Array.isArray(data) ? data : [];
+};
+
 export const searchItems = async (term) => {
   const query = (term || '').trim();
   if (!query) return [];

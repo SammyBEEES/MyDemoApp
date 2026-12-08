@@ -7,7 +7,7 @@ import { initDB } from '../db/init';
 import { getAllBoxes } from '../services/inventoryRepo';
 import { saveNewBox } from '../services/capture';
 import { loadPendingUploads } from '../services/offlineQueue';
-import { importEbayListingsToUnsorted } from '../services/ebayImport';
+import { syncEbayInventory } from '../services/ebaySync';
 import { useTheme } from '../theme/ThemeProvider';
 
 export default function BoxesScreen({ navigation }) {
@@ -65,16 +65,17 @@ export default function BoxesScreen({ navigation }) {
     if (importing) return;
     setImporting(true);
     try {
-      const result = await importEbayListingsToUnsorted();
-      if (result.total === 0) {
-        Alert.alert('No listings', 'No active eBay listings were found.');
-      } else {
-        const skipped = result.skipped ? ` ${result.skipped} already imported.` : '';
-        Alert.alert('Imported', `${result.imported} item(s) added to "${result.box.name}".${skipped}`);
-      }
+      const result = await syncEbayInventory();
+      const parts = [
+        `${result.listed} new item(s) added`,
+        `${result.linked} updated`,
+        `${result.sales} sale(s) recorded`,
+      ];
+      if (result.duplicates) parts.push(`${result.duplicates} already recorded`);
+      Alert.alert('eBay synced', parts.join(' · '));
       await load();
-    } catch {
-      Alert.alert('eBay import failed', 'Make sure the eBay proxy is running and reachable.');
+    } catch (e) {
+      Alert.alert('Sync failed', e.message || 'Could not reach eBay.');
     } finally {
       setImporting(false);
     }
@@ -101,7 +102,7 @@ export default function BoxesScreen({ navigation }) {
           </View>
           <View style={styles.actionButton}>
             <Button
-              title={importing ? 'Importing...' : 'Import eBay'}
+              title={importing ? 'Syncing...' : 'Sync eBay'}
               onPress={importEbay}
               disabled={importing}
             />
