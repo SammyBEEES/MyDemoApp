@@ -564,7 +564,9 @@ const runListingCall = (callName) => async (req, res) => {
 const CLIENT_ID = process.env.EBAY_CLIENT_ID || '';
 const CLIENT_SECRET = process.env.EBAY_CLIENT_SECRET || '';
 const RUNAME = process.env.EBAY_RUNAME || '';
-const OAUTH_SCOPES = 'https://api.ebay.com/oauth/api_scope/sell.finances';
+const OAUTH_SCOPES =
+  'https://api.ebay.com/oauth/api_scope/sell.finances ' +
+  'https://api.ebay.com/oauth/api_scope/sell.fulfillment';
 const OAUTH_PATH = path.join(DATA_DIR, 'ebay-oauth.json');
 
 const readOauth = () => {
@@ -599,7 +601,6 @@ const getAccessToken = async () => {
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
     refresh_token: data.refresh_token,
-    scope: OAUTH_SCOPES,
   }).toString();
   const resp = await axios.post(tokenEndpoint(), body, {
     headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -658,6 +659,27 @@ app.get('/api/ebay/oauth/callback', async (req, res) => {
   } catch (error) {
     const detail = error.response?.data || error.message;
     res.status(500).send(`<h1>eBay connection failed</h1><pre>${escapeXml(JSON.stringify(detail))}</pre>`);
+  }
+});
+
+app.get('/api/ebay/fulfillment/orders', async (req, res) => {
+  try {
+    const from = String(req.query.from || '');
+    const to = String(req.query.to || '');
+    if (!from || !to) return res.status(400).json({ error: 'from and to required' });
+    const token = await getAccessToken();
+    const resp = await axios.get(`${financesBase().replace('/sell/finances/v1', '/sell/fulfillment/v1')}/order`, {
+      params: {
+        filter: `creationdate:[${from}..${to}]`,
+        limit: Number(req.query.limit) || 200,
+        offset: Number(req.query.offset) || 0,
+      },
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    res.json(resp.data);
+  } catch (error) {
+    const detail = error.response?.data || error.message;
+    res.status(error.response?.status || 500).json({ error: detail });
   }
 });
 
