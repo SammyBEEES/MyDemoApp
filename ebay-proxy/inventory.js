@@ -590,10 +590,33 @@ export const createInventoryRouter = () => {
     db.exec('BEGIN');
     try {
       for (const entry of list) {
-        if (entry.decision !== 'keep' || entry.imported || entry.role === 'sale') continue;
+        if (entry.decision !== 'keep' || entry.imported) continue;
         const cost = Number(entry.price);
         if (!Number.isFinite(cost) || cost <= 0) {
           skipped += 1;
+          continue;
+        }
+        if (entry.role === 'sale') {
+          const parsedSaleDate = entry.date ? new Date(entry.date) : null;
+          db.prepare(
+            `INSERT INTO sales (id, itemId, itemName, channel, quantity, salePrice,
+                                shippingCharged, fees, shippingCost, unitCost, costBasis, buyer,
+                                notes, soldDate, createdAt, updatedAt)
+             VALUES (?, NULL, ?, 'facebook', 1, ?, 0, 0, 0, 0, 0, ?, ?, ?, ?, ?)`
+          ).run(
+            crypto.randomUUID(),
+            entry.item || 'Facebook sale',
+            cost,
+            entry.counterparty || null,
+            entry.snippet || null,
+            parsedSaleDate && !Number.isNaN(parsedSaleDate.getTime())
+              ? parsedSaleDate.getTime()
+              : timestamp,
+            timestamp,
+            timestamp
+          );
+          entry.imported = true;
+          created += 1;
           continue;
         }
         const parsedDate = entry.date ? new Date(entry.date) : null;
@@ -634,19 +657,35 @@ export const createInventoryRouter = () => {
   router.get('/facebook/review', (req, res) => {
     const list = readCandidates();
     const include = String(req.query.include || '');
+    const showSales = include === 'sales';
     const allowed = new Set(['purchase', 'likely']);
     if (include === 'maybe' || include === 'all') allowed.add('maybe');
-    if (include === 'all') allowed.add('unclassified');
+    if (include === 'all') {
+      allowed.add('unclassified');
+      allowed.add('none');
+    }
 
-    const remaining = list.filter((entry) => !entry.decision && entry.role !== 'sale');
-    const maybeCount = remaining.filter((entry) => entry.confidence === 'maybe').length;
-    const unclassifiedCount = remaining.filter(
-      (entry) => entry.confidence === 'unclassified'
-    ).length;
-    const pending = remaining.filter((entry) => allowed.has(entry.confidence));
-    const kept = list.filter(
-      (entry) => entry.decision === 'keep' && !entry.imported && entry.role !== 'sale'
+    const remaining = list.filter(
+      (entry) => !entry.decision && (showSales ? entry.role === 'sale' : entry.role !== 'sale')
     );
+    const maybeCount = remaining.filter((entry) => entry.confidence === 'maybe').length;
+    const unclassifiedCount = list.filter(
+      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'unclassified'
+    ).length;
+    const noneCount = list.filter(
+      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'none'
+    ).length;
+    const salesCount = list.filter(
+      (entry) => !entry.decision && entry.role === 'sale'
+    ).length;
+    const pending = showSales
+      ? remaining
+      : remaining.filter((entry) => allowed.has(entry.confidence));
+    const kept = showSales
+      ? list.filter((entry) => entry.decision === 'keep' && !entry.imported && entry.role === 'sale')
+      : list.filter(
+          (entry) => entry.decision === 'keep' && !entry.imported && entry.role !== 'sale'
+        );
 
     const esc = (value) =>
       String(value ?? '')
@@ -714,7 +753,9 @@ export const createInventoryRouter = () => {
     <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import ·
       <a href="/api/inventory/facebook/review">strong + likely</a>
       <a href="?include=maybe">+ maybe (${maybeCount})</a>
-      <a href="?include=all">+ no sold notice (${unclassifiedCount})</a>
+      <a href="?include=all">+ unclassified (${unclassifiedCount})</a>
+      <a href="?include=all">+ no signals (${noneCount})</a>
+      <a href="?include=sales">sales you made (${salesCount})</a>
     </div>
     <p class="legend">
       A "sold" notice only means the seller marked it sold — possibly to someone else.
@@ -723,7 +764,7 @@ export const createInventoryRouter = () => {
       only; "unclassified" = no sold notice but some signals.
     </p>
     <button class="import" id="import" type="button" ${kept.length ? '' : 'disabled'}>
-      Import ${kept.length} kept purchase(s)
+      Import ${kept.length} kept item(s)
     </button>
   </div>
   <div id="list">${cards || '<p>Nothing left to review.</p>'}</div>

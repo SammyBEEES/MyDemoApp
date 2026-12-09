@@ -157,12 +157,19 @@ def parse_thread(path):
     if confidence is None:
         # No sold notice: keep it, flagged, so nothing is silently dropped.
         quick_money = MONEY.findall(" ".join(m["body"] for m in messages))
+        # Never drop a thread: zero-signal ones are kept as "none" so the
+        # review page can show every conversation if needed.
         if buyer_hits > 0 or address_tmp or quick_money:
             confidence = "unclassified"
-            role = "unknown"
         else:
-            return None
-    role = "sale" if confidence == "sale" else ("unknown" if confidence == "unclassified" else "purchase")
+            confidence = "none"
+        role = "unknown"
+    if confidence == "sale":
+        role = "sale"
+    elif confidence in ("unclassified", "none"):
+        role = "unknown"
+    else:
+        role = "purchase"
 
     def parsed_time(value):
         try:
