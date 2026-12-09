@@ -4,7 +4,7 @@ import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useServer } from '../contexts/ServerContext';
 import { testServerConnection } from '../services/inventoryApi';
-import { loadStartAddresses, addStartAddress, removeStartAddress, loadHomeAddress, saveHomeAddress } from '../services/startAddresses';
+import { loadStartAddresses, addStartAddress, removeStartAddress, loadHomeAddress, saveHomeAddress, loadWorkAddress, saveWorkAddress } from '../services/startAddresses';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -23,11 +23,13 @@ export default function SettingsScreen() {
   const [addresses, setAddresses] = useState([]);
   const [newAddress, setNewAddress] = useState('');
   const [homeAddress, setHomeAddress] = useState('');
+  const [workAddress, setWorkAddress] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       loadStartAddresses().then(setAddresses).catch(() => {});
       loadHomeAddress().then(setHomeAddress).catch(() => {});
+      loadWorkAddress().then(setWorkAddress).catch(() => {});
     }, [])
   );
 
@@ -117,7 +119,22 @@ export default function SettingsScreen() {
         />
         <Button title="Save home address" onPress={() => saveHomeAddress(homeAddress)} />
         <Text style={styles.addressHint}>
-          Trips that start at work can end here, and the normal commute is subtracted.
+          Round trips end here, and trips starting from work subtract this commute.
+        </Text>
+      </View>
+
+      <Text style={[styles.sectionTitle, styles.serverTitle]}>Work address</Text>
+      <View style={styles.serverCard}>
+        <TextInput
+          style={styles.addressInput}
+          placeholder="Where the commute starts"
+          placeholderTextColor={colors.muted}
+          value={workAddress}
+          onChangeText={setWorkAddress}
+        />
+        <Button title="Save work address" onPress={() => saveWorkAddress(workAddress)} />
+        <Text style={styles.addressHint}>
+          Starting a purchase from this address enables the commute subtraction.
         </Text>
       </View>
 

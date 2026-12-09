@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchases, calculateMileage } from '../services/inventoryRepo';
-import { loadStartAddresses, loadHomeAddress } from '../services/startAddresses';
+import { loadStartAddresses, loadHomeAddress, loadWorkAddress } from '../services/startAddresses';
 import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
 import { saveNewPurchase } from '../services/capture';
@@ -34,6 +34,7 @@ export default function PurchasesScreen({ navigation }) {
   const [calculating, setCalculating] = useState(false);
   const [startAddresses, setStartAddresses] = useState([]);
   const [homeAddress, setHomeAddress] = useState('');
+  const [workAddress, setWorkAddress] = useState('');
   const [endAtHome, setEndAtHome] = useState(true);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
@@ -61,6 +62,7 @@ export default function PurchasesScreen({ navigation }) {
         })
         .catch(() => {});
       loadHomeAddress().then(setHomeAddress).catch(() => {});
+      loadWorkAddress().then(setWorkAddress).catch(() => {});
     }, [load])
   );
 
@@ -94,8 +96,8 @@ export default function PurchasesScreen({ navigation }) {
     setCalculating(true);
     try {
       const start = startAddress.trim();
-      const useHome =
-        endAtHome && homeAddress.trim() && start.toLowerCase() !== homeAddress.trim().toLowerCase();
+      const isWork = workAddress.trim() && start.toLowerCase() === workAddress.trim().toLowerCase();
+      const useHome = endAtHome && isWork && homeAddress.trim();
       const result = useHome
         ? await calculateMileage(start, pickupAddress.trim(), {
             end: homeAddress.trim(),
@@ -340,7 +342,7 @@ export default function PurchasesScreen({ navigation }) {
                 })}
               </View>
             ) : null}
-            {homeAddress && startAddress.trim() && startAddress.trim().toLowerCase() !== homeAddress.trim().toLowerCase() ? (
+            {homeAddress && workAddress && startAddress.trim().toLowerCase() === workAddress.trim().toLowerCase() ? (
               <TouchableOpacity
                 style={styles.checkRow}
                 onPress={() => setEndAtHome((value) => !value)}

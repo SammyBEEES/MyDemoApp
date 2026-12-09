@@ -49,3 +49,19 @@ export const saveHomeAddress = async (address) => {
   await AsyncStorage.setItem(HOME_KEY, value);
   return value;
 };
+
+const WORK_KEY = 'inventory.workAddress';
+
+export const loadWorkAddress = async () => {
+  try {
+    return (await AsyncStorage.getItem(WORK_KEY)) || '';
+  } catch {
+    return '';
+  }
+};
+
+export const saveWorkAddress = async (address) => {
+  const value = String(address || '').trim();
+  await AsyncStorage.setItem(WORK_KEY, value);
+  return value;
+};
