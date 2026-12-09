@@ -166,7 +166,7 @@ export default function BoxItemsScreen({ route, navigation }) {
       >
         <View style={styles.modalBg}>
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Edit box</Text>
+            <Text style={styles.title}>Edit box</Text>
             <Text style={styles.label}>Name</Text>
             <TextInput
               style={styles.input}
@@ -229,6 +229,19 @@ const createStyles = (colors) =>
     container: { flex: 1, backgroundColor: colors.background },
     header: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
     actions: { flexDirection: 'row', gap: 10 },
+    description: { color: colors.muted, fontSize: 14 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      marginBottom: 10,
+      borderRadius: 8,
+    },
+    descriptionInput: { minHeight: 72, textAlignVertical: 'top' },
+    modalSpacer: { height: 10 },
     actionButton: { flex: 1 },
     list: { paddingHorizontal: 16, paddingTop: 12 },
     item: {
