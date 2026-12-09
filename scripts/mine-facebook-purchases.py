@@ -217,6 +217,12 @@ def parse_thread(path):
 
     snippet = " | ".join(m["body"][:90] for m in messages[-3:])[:240]
 
+    # Compact transcript so the review page can show the conversation.
+    transcript = [
+        {"w": m["when"], "s": m["sender"], "t": m["body"][:400]}
+        for m in messages[:60]
+    ]
+
     return {
         "role": role,
         "date": when.strftime("%Y-%m-%d") if when else "",
@@ -239,6 +245,7 @@ def parse_thread(path):
             + min(message_count, 12) / 2
         ),
         "snippet": snippet,
+        "transcript": transcript,
         "thread": os.path.basename(os.path.dirname(path)),
     }
 
@@ -278,6 +285,7 @@ def main():
         "messages",
         "signals",
         "snippet",
+        "transcript",
         "thread",
     ]
     with open(OUT + ".json", "w", encoding="utf8") as handle:

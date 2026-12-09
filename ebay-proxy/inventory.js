@@ -574,7 +574,8 @@ export const createInventoryRouter = () => {
     const list = readCandidates();
     const entry = list.find((candidate) => candidate.thread === body.thread);
     if (!entry) return res.status(404).json({ error: 'Unknown thread' });
-    entry.decision = body.decision === 'keep' ? 'keep' : 'skip';
+    entry.decision =
+      body.decision === 'keep' ? 'keep' : body.decision === 'skip' ? 'skip' : null;
     for (const field of ['price', 'address', 'date', 'counterparty', 'item']) {
       if (body[field] !== undefined) entry[field] = body[field];
     }
@@ -657,7 +658,9 @@ export const createInventoryRouter = () => {
   router.get('/facebook/review', (req, res) => {
     const list = readCandidates();
     const include = String(req.query.include || '');
+    const reviewedView = req.query.view === 'reviewed';
     const showSales = include === 'sales';
+
     const allowed = new Set(['purchase', 'likely']);
     if (include === 'maybe' || include === 'all') allowed.add('maybe');
     if (include === 'all') {
@@ -666,30 +669,19 @@ export const createInventoryRouter = () => {
       allowed.add('no_reply');
     }
 
-    const remaining = list.filter(
+    const undecided = list.filter(
       (entry) => !entry.decision && (showSales ? entry.role === 'sale' : entry.role !== 'sale')
     );
-    const maybeCount = remaining.filter((entry) => entry.confidence === 'maybe').length;
-    const unclassifiedCount = list.filter(
-      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'unclassified'
-    ).length;
-    const noneCount = list.filter(
-      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'none'
-    ).length;
-    const noReplyCount = list.filter(
-      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'no_reply'
-    ).length;
-    const salesCount = list.filter(
-      (entry) => !entry.decision && entry.role === 'sale'
-    ).length;
-    const pending = showSales
-      ? remaining
-      : remaining.filter((entry) => allowed.has(entry.confidence));
-    const kept = showSales
-      ? list.filter((entry) => entry.decision === 'keep' && !entry.imported && entry.role === 'sale')
-      : list.filter(
-          (entry) => entry.decision === 'keep' && !entry.imported && entry.role !== 'sale'
-        );
+    const pending = showSales ? undecided : undecided.filter((entry) => allowed.has(entry.confidence));
+    const reviewed = list.filter((entry) =>
+      showSales ? entry.role === 'sale' : entry.role !== 'sale'
+    ).filter((entry) => entry.decision);
+    const kept = reviewed.filter((entry) => entry.decision === 'keep' && !entry.imported);
+
+    const count = (confidence) =>
+      list.filter(
+        (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === confidence
+      ).length;
 
     const esc = (value) =>
       String(value ?? '')
@@ -698,31 +690,43 @@ export const createInventoryRouter = () => {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
-    const cards = pending
-      .map(
-        (entry, index) => `<article class="card" data-thread="${esc(entry.thread)}">
+    const renderCard = (entry, index, mode) => {
+      const transcript = (entry.transcript || [])
+        .map(
+          (message) =>
+            `<p class="line"><span class="s">${esc(message.s)}</span>
+              <span class="w">${esc(message.w)}</span><br>${esc(message.t)}</p>`
+        )
+        .join('');
+      const actions =
+        mode === 'reviewed'
+          ? `<button class="undo" type="button">Undo (${esc(entry.decision)})</button>`
+          : `<button class="keep" type="button">Keep</button>
+             <button class="skip" type="button">Skip</button>`;
+      return `<article class="card" data-thread="${esc(entry.thread)}">
         <div class="meta"><span class="idx">#${index + 1}</span>
           <span class="who">${esc(entry.counterparty || 'Unknown')}</span>
           <span class="when">${esc(entry.date || '')}</span>
-          <span class="flag">${esc(entry.confidence || '')} · ${entry.messages || 0} msgs · ${entry.price ? 'price found' : 'no price'}</span></div>
+          <span class="flag">${esc(entry.confidence || '')} · ${entry.messages || 0} msgs · ${
+            entry.price ? 'price found' : 'no price'
+          }</span></div>
         <h2>${esc(entry.item || 'Untitled listing')}</h2>
-        <p class="snippet">${esc(entry.snippet || '')}</p>
         <p class="why">why: ${esc(entry.confidence || '')} · ${
           entry.signals?.sold_notice ? 'sold notice, ' : ''
         }${entry.signals?.buyer_hints || 0} buyer signal(s), ${
           entry.signals?.address ? 'address, ' : ''
         }${entry.signals?.price ? 'price, ' : ''}${entry.messages || 0} messages</p>
+        <details class="chat"><summary>Conversation</summary>${transcript || '<p>No messages</p>'}</details>
         <div class="fields">
           <label>Price <input class="price" type="text" inputmode="decimal" value="${esc(entry.price || '')}"></label>
           <label>Address <input class="address" type="text" value="${esc(entry.address || '')}"></label>
         </div>
-        <div class="actions">
-          <button class="keep" type="button">Keep</button>
-          <button class="skip" type="button">Skip</button>
-        </div>
-      </article>`
-      )
-      .join('');
+        <div class="actions">${actions}</div>
+      </article>`;
+    };
+
+    const rows = reviewedView ? reviewed : pending;
+    const cards = rows.map((entry, index) => renderCard(entry, index, reviewedView ? 'reviewed' : 'pending')).join('');
 
     res.set('Cache-Control', 'no-store');
     res.type('html').send(`<!doctype html>
@@ -733,16 +737,21 @@ export const createInventoryRouter = () => {
   h1 { font-size: 20px; margin: 0 0 6px; }
   .bar { position: sticky; top: 0; background: #f6f7f9; padding: 10px 0 16px; z-index: 2; }
   .counts { color: #555; font-size: 13px; margin-bottom: 8px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .legend { color: #555; font-size: 12px; line-height: 17px; margin: 0 0 14px; max-width: 820px; }
   .import { background: #2e7d32; color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; }
   .import:disabled { background: #bbb; cursor: default; }
   .card { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
   .meta { display: flex; gap: 10px; font-size: 12px; color: #666; margin-bottom: 6px; }
   .idx { font-weight: 700; }
-  .flag { margin-left: auto; color: ${'#888'}; }
+  .flag { margin-left: auto; color: #888; }
   .card h2 { font-size: 15px; margin: 0 0 6px; }
-  .snippet { color: #444; font-size: 13px; margin: 0 0 6px; }
-  .why { color: #777; font-size: 11px; margin: 0 0 10px; }
-  .legend { color: #555; font-size: 12px; line-height: 17px; margin: 0 0 14px; max-width: 760px; }
+  .why { color: #777; font-size: 11px; margin: 0 0 8px; }
+  .chat { margin: 0 0 10px; }
+  .chat summary { cursor: pointer; font-size: 12px; color: #1877F2; font-weight: 600; }
+  .chat { max-height: 260px; overflow: auto; }
+  .line { font-size: 12px; color: #333; margin: 6px 0; }
+  .line .s { font-weight: 700; }
+  .line .w { color: #999; font-size: 11px; margin-left: 6px; }
   .fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .fields label { font-size: 12px; color: #555; display: flex; flex-direction: column; gap: 4px; }
   .fields input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; min-width: 160px; }
@@ -750,32 +759,33 @@ export const createInventoryRouter = () => {
   button { font-size: 14px; padding: 10px 16px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-weight: 600; }
   .keep { background: #1877F2; border-color: #1877F2; color: #fff; }
   .skip { color: #b00020; }
+  .undo { color: #444; }
 </style></head>
 <body>
   <h1>Facebook purchases review</h1>
   <div class="bar">
-    <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import ·
+    <div class="counts" id="counts">
+      ${pending.length} to review · ${reviewed.length} reviewed · ${kept.length} kept, ready to import ·
       <a href="/api/inventory/facebook/review">strong + likely</a>
-      <a href="?include=maybe">+ maybe (${maybeCount})</a>
-      <a href="?include=all">+ unclassified (${unclassifiedCount})</a>
-      <a href="?include=all">+ no signals (${noneCount})</a>
-      <a href="?include=all">+ no reply (${noReplyCount})</a>
-      <a href="?include=sales">sales you made (${salesCount})</a>
+      <a href="?include=maybe">+ maybe (${count('maybe')})</a>
+      <a href="?include=all">+ unclassified (${count('unclassified')})</a>
+      <a href="?include=all">+ no signals (${count('none')})</a>
+      <a href="?include=all">+ no reply (${count('no_reply')})</a>
+      <a href="?view=reviewed">reviewed (${reviewed.length})</a>
+      <a href="?include=sales">sales (14)</a>
     </div>
-    <p class="legend">
-      A "sold" notice only means the seller marked it sold — possibly to someone else.
-      "purchase" = address sent or 2+ pickup signals from you; "likely" = one pickup
-      signal or a long thread (8+ messages) with a sold notice; "maybe" = sold notice
-      only; "unclassified" = no sold notice but some signals.
-    </p>
     <button class="import" id="import" type="button" ${kept.length ? '' : 'disabled'}>
       Import ${kept.length} kept item(s)
     </button>
+    <p class="legend">
+      "sold" notices only mean the seller marked it sold. purchase = address sent or 2+ pickup
+      signals from you; likely = one signal or a long thread with a sold notice. Open
+      "Conversation" to read the thread before deciding. Undo lives under "reviewed".
+    </p>
   </div>
-  <div id="list">${cards || '<p>Nothing left to review.</p>'}</div>
+  <div id="list">${cards || '<p>Nothing here.</p>'}</div>
   <script>
     const KEY = ${JSON.stringify(INVENTORY_KEY)};
-    const counts = document.getElementById('counts');
     async function decide(card, decision) {
       const body = {
         thread: card.dataset.thread,
@@ -792,17 +802,22 @@ export const createInventoryRouter = () => {
       card.remove();
     }
     document.querySelectorAll('.card').forEach((card) => {
-      card.querySelector('.keep').addEventListener('click', () => decide(card, 'keep'));
-      card.querySelector('.skip').addEventListener('click', () => decide(card, 'skip'));
+      const keep = card.querySelector('.keep');
+      const skip = card.querySelector('.skip');
+      const undo = card.querySelector('.undo');
+      if (keep) keep.addEventListener('click', () => decide(card, 'keep'));
+      if (skip) skip.addEventListener('click', () => decide(card, 'skip'));
+      if (undo) undo.addEventListener('click', () => decide(card, 'clear'));
     });
-    document.getElementById('import').addEventListener('click', async (event) => {
+    const importButton = document.getElementById('import');
+    importButton?.addEventListener('click', async (event) => {
       event.preventDefault();
       const res = await fetch('/api/inventory/facebook/import-kept', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-inventory-key': KEY },
       });
       const data = await res.json().catch(() => ({}));
-      alert(res.ok ? 'Imported ' + (data.created || 0) + ' purchase(s)' : 'Import failed');
+      alert(res.ok ? 'Imported ' + (data.created || 0) + ' item(s)' : 'Import failed');
       location.reload();
     });
   </script>
