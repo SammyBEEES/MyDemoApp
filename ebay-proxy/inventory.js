@@ -441,6 +441,30 @@ export const createInventoryRouter = () => {
     <button type="button" data-order="oldest" class="active">Oldest first (reverse)</button>
   </div>
   <div id="list">${cards || '<p>No in-stock items with photos.</p>'}</div>
+  <script>
+    (function () {
+      var list = document.getElementById('list');
+      function renumber() {
+        var cards = document.querySelectorAll('.card');
+        for (var i = 0; i < cards.length; i += 1) {
+          var pos = cards[i].querySelector('.pos');
+          if (pos) pos.textContent = '#' + (i + 1);
+        }
+      }
+      var buttons = document.querySelectorAll('.order button');
+      for (var b = 0; b < buttons.length; b += 1) {
+        buttons[b].addEventListener('click', function () {
+          for (var j = 0; j < buttons.length; j += 1) buttons[j].classList.remove('active');
+          this.classList.add('active');
+          var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+          if (this.getAttribute('data-order') === 'newest') cards.reverse();
+          cards.forEach(function (card) { list.appendChild(card); });
+          renumber();
+        });
+      }
+      renumber();
+    })();
+  </script>
 </body></html>`);
   });
 
