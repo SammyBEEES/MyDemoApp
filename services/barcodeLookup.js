@@ -1,3 +1,5 @@
+import { getEbayProxyUrl } from './ebay';
+
 const TIMEOUT_MS = 8000;
 
 const fetchJson = async (url) => {
@@ -24,6 +26,38 @@ const firstCategory = (value) => {
     .map((part) => part.trim())
     .filter((part) => part && !part.startsWith('en:') && !part.startsWith('pt:'));
   return parts[0] || '';
+};
+
+// LEGO-style set numbers are printed in titles: "LEGO 75359 Star Wars ...".
+const setNumberFromTitle = (title) => {
+  const match = String(title || '').match(/\b(\d{4,6})\b/);
+  return match ? match[1] : null;
+};
+
+const fromEbayCatalog = async (barcode) => {
+  try {
+    const base = await getEbayProxyUrl();
+    const res = await fetch(
+      `${base}/api/ebay/catalog?gtin=${encodeURIComponent(barcode)}`,
+      { signal: AbortSignal.timeout(TIMEOUT_MS) }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const top = (data?.results || [])[0];
+    if (!top?.name) return null;
+    const setNumber = setNumberFromTitle(top.name);
+    return {
+      barcode,
+      name: top.name,
+      description: '',
+      category: top.category || '',
+      imageUrl: top.imageUrl || null,
+      source: 'eBay catalog',
+      specifics: setNumber ? { 'Set Number': setNumber } : {},
+    };
+  } catch {
+    return null;
+  }
 };
 
 const specificsFromUpc = (item) => {
@@ -128,8 +162,8 @@ export const lookupProduct = async (barcode) => {
 
   const isBook = /^97[89]/.test(code);
   const sources = isBook
-    ? [fromOpenLibrary, fromOpenFoodFacts, fromUpcItemDb]
-    : [fromOpenFoodFacts, fromUpcItemDb, fromOpenLibrary];
+    ? [fromEbayCatalog, fromOpenLibrary, fromOpenFoodFacts, fromUpcItemDb]
+    : [fromEbayCatalog, fromOpenFoodFacts, fromUpcItemDb, fromOpenLibrary];
 
   for (const source of sources) {
     const result = await source(code);
@@ -139,10 +173,39 @@ export const lookupProduct = async (barcode) => {
   return null;
 };
 
+const searchEbayCatalog = async (text) => {
+  try {
+    const base = await getEbayProxyUrl();
+    const res = await fetch(
+      `${base}/api/ebay/catalog?q=${encodeURIComponent(text)}`,
+      { signal: AbortSignal.timeout(TIMEOUT_MS) }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data?.results || []).map((result) => {
+      const setNumber = setNumberFromTitle(result.name);
+      return {
+        barcode: '',
+        name: result.name,
+        description: '',
+        category: result.category || '',
+        imageUrl: result.imageUrl || null,
+        source: 'eBay catalog',
+        specifics: setNumber ? { 'Set Number': setNumber } : {},
+      };
+    });
+  } catch {
+    return [];
+  }
+};
+
 // Free-text product search (used when an item has no barcode to scan).
 export const searchProducts = async (query) => {
   const text = String(query || '').trim();
   if (!text) return [];
+
+  const ebayResults = await searchEbayCatalog(text);
+  if (ebayResults.length > 0) return ebayResults;
 
   const data = await fetchJson(
     `https://api.upcitemdb.com/prod/trial/search?s=${encodeURIComponent(text)}&match_mode=0&type=product`

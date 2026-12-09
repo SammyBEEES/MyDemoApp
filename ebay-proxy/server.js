@@ -666,6 +666,70 @@ app.get('/api/ebay/oauth/callback', async (req, res) => {
   }
 });
 
+
+// ---- eBay catalog lookup (Browse API, app token) ----
+// Mirrors what eBay's own listing flow does: a barcode or keywords resolve to
+// catalog/listing data with titles and images. No user consent needed.
+const appTokenCache = { token: null, expiresAt: 0 };
+
+const getAppToken = async () => {
+  if (appTokenCache.token && Date.now() < appTokenCache.expiresAt - 60000) {
+    return appTokenCache.token;
+  }
+  if (!CLIENT_ID || !CLIENT_SECRET) {
+    throw new Error('eBay app credentials are not configured');
+  }
+  const basic = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
+  const body = new URLSearchParams({
+    grant_type: 'client_credentials',
+    scope: 'https://api.ebay.com/oauth/api_scope',
+  }).toString();
+  const resp = await axios.post(tokenEndpoint(), body, {
+    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  appTokenCache.token = resp.data.access_token;
+  appTokenCache.expiresAt = Date.now() + (Number(resp.data.expires_in) || 7200) * 1000;
+  return appTokenCache.token;
+};
+
+const browseBase = () =>
+  isSandbox()
+    ? 'https://api.sandbox.ebay.com/buy/browse/v1'
+    : 'https://api.ebay.com/buy/browse/v1';
+
+app.get('/api/ebay/catalog', async (req, res) => {
+  try {
+    const gtin = String(req.query.gtin || '').trim();
+    const q = String(req.query.q || '').trim();
+    if (!gtin && !q) return res.status(400).json({ error: 'gtin or q required' });
+
+    const token = await getAppToken();
+    const params = gtin
+      ? { gtin, limit: 5 }
+      : { q, limit: 5 };
+    const resp = await axios.get(`${browseBase()}/item_summary/search`, {
+      params,
+      headers: { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US' },
+    });
+
+    const items = resp.data?.itemSummaries || [];
+    res.json({
+      match: items.length > 0,
+      results: items.map((item) => ({
+        itemId: item.itemId,
+        name: item.title,
+        imageUrl: item.image?.imageUrl || null,
+        category: item.categories?.[0]?.categoryName || null,
+        price: item.price?.value ? Number(item.price.value) : null,
+        currency: item.price?.currency || null,
+      })),
+    });
+  } catch (error) {
+    const detail = error.response?.data || error.message;
+    res.status(error.response?.status || 500).json({ error: detail });
+  }
+});
+
 app.get('/api/ebay/fulfillment/orders', async (req, res) => {
   try {
     const from = String(req.query.from || '');
