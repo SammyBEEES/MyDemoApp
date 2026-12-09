@@ -3,7 +3,7 @@ import { View, Text, FlatList, StyleSheet, RefreshControl, TouchableOpacity } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getSales, getAllItems, getAllBoxes, getPurchases } from '../services/inventoryRepo';
+import { getSales, getAllItems, getAllBoxes, getPurchases, checkMileage } from '../services/inventoryRepo';
 import { useTheme } from '../theme/ThemeProvider';
 
 const money = (value) =>
@@ -27,17 +27,20 @@ export default function ReportsScreen({ navigation }) {
   const [items, setItems] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [boxes, setBoxes] = useState([]);
+  const [mileage, setMileage] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
       await initDB();
-      const [saleData, itemData, purchaseData, boxData] = await Promise.all([
+      const [saleData, itemData, purchaseData, boxData, mileageData] = await Promise.all([
         getSales(),
         getAllItems(),
         getPurchases(),
         getAllBoxes(),
+        checkMileage().catch(() => null),
       ]);
+      setMileage(mileageData);
       setSales(saleData || []);
       setItems(itemData || []);
       setPurchases(purchaseData || []);
@@ -170,6 +173,30 @@ export default function ReportsScreen({ navigation }) {
             )}
           </View>
 
+          {mileage ? (
+            <View style={styles.card}>
+              <Text style={styles.cardLabel}>Mileage check</Text>
+              <Text style={styles.big}>{mileage.totalMiles} mi</Text>
+              <Text style={styles.cardSub}>
+                {mileage.issues?.length
+                  ? `${mileage.issues.length} thing(s) to look at`
+                  : 'No problems found'}
+              </Text>
+              {(mileage.issues || []).slice(0, 8).map((issue, index) => (
+                <Text
+                  key={`${issue.purchaseId || 'day'}-${index}`}
+                  style={issue.severity === 'warning' ? styles.issueWarning : styles.issueInfo}
+                >
+                  {issue.severity === 'warning' ? '⚠ ' : '· '}
+                  {issue.message}
+                </Text>
+              ))}
+              {mileage.issues?.length > 8 ? (
+                <Text style={styles.hint}>…and {mileage.issues.length - 8} more.</Text>
+              ) : null}
+            </View>
+          ) : null}
+
           <TouchableOpacity
             style={styles.exportButton}
             onPress={() => navigation.navigate('MarketplaceExport')}
@@ -210,6 +237,8 @@ const createStyles = (colors) =>
     cardLabel: { color: colors.muted, fontWeight: '700', textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.7 },
     big: { color: colors.text, fontSize: 30, fontWeight: '800', marginTop: 6 },
     bigEmpty: { color: colors.muted, fontSize: 20, fontWeight: '700', marginTop: 8 },
+    issueWarning: { color: '#b00020', fontSize: 12, marginTop: 8 },
+    issueInfo: { color: colors.muted, fontSize: 12, marginTop: 8 },
     cardSub: { color: colors.muted, fontSize: 14, marginTop: 2 },
     hint: { color: colors.muted, fontSize: 12, marginTop: 10, fontStyle: 'italic' },
     grid: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14 },

@@ -346,6 +346,71 @@ export const createInventoryRouter = () => {
 
   // ---- Boxes ----
 
+  // ---- Mileage audit ----
+  // Flags mileage that cannot reconcile: a negative figure with no same-day
+  // trip to offset, a day that nets negative, or a trip with no miles at all.
+  router.get('/mileage/check', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT id, name, distanceDriven, purchaseDate, pickupAddress, startAddress
+         FROM purchases ORDER BY purchaseDate DESC`
+      )
+      .all();
+
+    const issues = [];
+    const byDay = new Map();
+
+    for (const row of rows) {
+      const date = row.purchaseDate ? new Date(Number(row.purchaseDate)) : null;
+      const key = date ? date.toISOString().slice(0, 10) : 'undated';
+      const entry = byDay.get(key) || { positive: 0, negative: 0, count: 0 };
+      const miles = Number(row.distanceDriven) || 0;
+      if (miles > 0) entry.positive += miles;
+      if (miles < 0) entry.negative += miles;
+      entry.count += 1;
+      byDay.set(key, entry);
+
+      if (miles < 0 && !(row.startAddress || row.pickupAddress)) {
+        issues.push({
+          severity: 'warning',
+          purchaseId: row.id,
+          message: `Negative mileage (${miles} mi) with no addresses recorded: ${row.name || 'purchase'}`,
+        });
+      }
+
+      if ((row.startAddress || row.pickupAddress) && (!row.distanceDriven || miles === 0)) {
+        issues.push({
+          severity: 'info',
+          purchaseId: row.id,
+          message: `Trip addresses recorded but no miles: ${row.name || 'purchase'}`,
+        });
+      }
+    }
+
+    for (const [day, entry] of byDay) {
+      if (entry.negative === 0) continue;
+      if (entry.positive === 0) {
+        issues.push({
+          severity: 'warning',
+          message: `${day}: negative mileage with no trip that day to offset it`,
+        });
+      } else if (entry.positive + entry.negative < -0.05) {
+        issues.push({
+          severity: 'warning',
+          message: `${day}: mileage nets negative (${(entry.positive + entry.negative).toFixed(1)} mi)`,
+        });
+      }
+    }
+
+    const totalMiles = rows.reduce((sum, row) => sum + (Number(row.distanceDriven) || 0), 0);
+    res.json({
+      purchases: rows.length,
+      totalMiles: Math.round(totalMiles * 10) / 10,
+      negativeDays: [...byDay.values()].filter((entry) => entry.negative !== 0).length,
+      issues,
+    });
+  });
+
   // ---- Mileage ----
   // Geocodes addresses (OpenStreetMap) and returns driving distance (OSRM).
   // Supports a multi-leg trip ending elsewhere, minus a baseline commute:

@@ -167,6 +167,8 @@ export const moveAllItemsFromBox = async (fromBoxId, toBoxId) => {
   });
 };
 
+export const checkMileage = async () => apiRequest(`${INVENTORY}/mileage/check`);
+
 export const calculateMileage = async (from, to, options = {}) => {
   const params = new URLSearchParams({ from, to });
   if (options.end) {
