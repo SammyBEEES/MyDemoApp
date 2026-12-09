@@ -13,7 +13,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as XLSX from 'xlsx';
 import { initDB } from '../db/init';
-import { getAllItems } from '../services/inventoryRepo';
+import { getAllBoxes, getAllItems } from '../services/inventoryRepo';
 import { Alert } from '../services/alert';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -29,6 +29,7 @@ export default function MarketplaceExportScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [items, setItems] = useState([]);
+  const [boxes, setBoxes] = useState([]);
   const [selected, setSelected] = useState({});
   const [price, setPrice] = useState('1');
   const [loading, setLoading] = useState(true);
@@ -36,8 +37,9 @@ export default function MarketplaceExportScreen({ navigation }) {
   const load = useCallback(async () => {
     try {
       await initDB();
-      const data = await getAllItems();
+      const [data, boxData] = await Promise.all([getAllItems(), getAllBoxes()]);
       setItems(data || []);
+      setBoxes(boxData || []);
     } catch (e) {
       console.log(e);
     } finally {
@@ -59,6 +61,41 @@ export default function MarketplaceExportScreen({ navigation }) {
         return current;
       }
       return { ...current, [id]: !current[id] };
+    });
+  };
+
+  const idsInBox = useCallback(
+    (boxId) => items.filter((item) => item.boxId === boxId).map((item) => item.id),
+    [items]
+  );
+
+  const toggleBox = (boxId) => {
+    const ids = idsInBox(boxId);
+    const allSelected = ids.length > 0 && ids.every((id) => selected[id]);
+    setSelected((current) => {
+      const next = { ...current };
+      if (allSelected) {
+        ids.forEach((id) => delete next[id]);
+        return next;
+      }
+      let count = Object.keys(next).filter((id) => next[id]).length;
+      for (const id of ids) {
+        if (next[id]) continue;
+        if (count >= MAX_ROWS) break;
+        next[id] = true;
+        count += 1;
+      }
+      return next;
+    });
+  };
+
+  const selectAll = () => {
+    setSelected(() => {
+      const next = {};
+      items.slice(0, MAX_ROWS).forEach((item) => {
+        next[item.id] = true;
+      });
+      return next;
     });
   };
 
@@ -151,6 +188,35 @@ export default function MarketplaceExportScreen({ navigation }) {
         <Text style={styles.count}>
           {selectedIds.length} / {MAX_ROWS} selected
         </Text>
+        <View style={styles.chipRow}>
+          <TouchableOpacity style={styles.chip} onPress={selectAll} activeOpacity={0.8}>
+            <Text style={styles.chipText}>All ({Math.min(items.length, MAX_ROWS)})</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.chip}
+            onPress={() => setSelected({})}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.chipText}>Clear</Text>
+          </TouchableOpacity>
+          {boxes.map((box) => {
+            const ids = idsInBox(box.id);
+            if (ids.length === 0) return null;
+            const allSelected = ids.length > 0 && ids.every((id) => selected[id]);
+            return (
+              <TouchableOpacity
+                key={box.id}
+                style={[styles.chip, allSelected && styles.chipActive]}
+                onPress={() => toggleBox(box.id)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.chipText, allSelected && styles.chipTextActive]}>
+                  {box.name} ({ids.length})
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
         <TouchableOpacity style={styles.primary} onPress={exportFile} activeOpacity={0.8}>
           <Text style={styles.primaryText}>Download .xlsx</Text>
         </TouchableOpacity>
@@ -183,6 +249,18 @@ const createStyles = (colors) =>
       borderRadius: 8,
     },
     count: { color: colors.muted, fontSize: 13 },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 4 },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+    },
+    chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    chipText: { color: colors.text, fontSize: 12, fontWeight: '600' },
+    chipTextActive: { color: '#fff' },
     primary: {
       backgroundColor: colors.primary,
       paddingVertical: 12,
