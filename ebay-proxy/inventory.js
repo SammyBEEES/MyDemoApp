@@ -367,6 +367,32 @@ export const createInventoryRouter = () => {
     res.json({ ok: true });
   });
 
+  router.patch('/boxes/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM boxes WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Box not found' });
+
+    const body = req.body || {};
+    const fields = [];
+    const values = [];
+    if (body.name !== undefined) {
+      const name = String(body.name || '').trim();
+      if (name) {
+        fields.push('name = ?');
+        values.push(name);
+      }
+    }
+    if (body.description !== undefined) {
+      fields.push('description = ?');
+      values.push(String(body.description || ''));
+    }
+    if (fields.length > 0) {
+      fields.push('updatedAt = ?');
+      values.push(now(), req.params.id);
+      db.prepare(`UPDATE boxes SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+    }
+    res.json(db.prepare('SELECT * FROM boxes WHERE id = ?').get(req.params.id));
+  });
+
   router.get('/boxes/:id', (req, res) => {
     const row = db.prepare('SELECT * FROM boxes WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Box not found' });

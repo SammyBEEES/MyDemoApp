@@ -75,6 +75,9 @@ export const addBox = async (box) => {
   return data.id;
 };
 
+export const updateBox = async (id, updates) =>
+  apiRequest(`${INVENTORY}/boxes/${encode(id)}`, { method: 'PATCH', body: updates });
+
 export const getBoxById = async (id) => {
   const boxes = await getAllBoxes();
   return boxes.find((box) => box.id === id) || null;

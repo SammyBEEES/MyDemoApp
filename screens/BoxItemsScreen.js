@@ -1,10 +1,10 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, Image, Button, StyleSheet, Modal } from 'react-native';
+import { View, Text, FlatList, TouchableOpacity, Image, Button, StyleSheet, Modal, TextInput } from 'react-native';
 import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox, getPurchases } from '../services/inventoryRepo';
+import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox, getPurchases, updateBox } from '../services/inventoryRepo';
 import { useTheme } from '../theme/ThemeProvider';
 
 export default function BoxItemsScreen({ route, navigation }) {
@@ -12,6 +12,11 @@ export default function BoxItemsScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { box } = route.params || {};
+  const [currentBox, setCurrentBox] = useState(box || null);
+  const [editVisible, setEditVisible] = useState(false);
+  const [editName, setEditName] = useState(box?.name || '');
+  const [editDescription, setEditDescription] = useState(box?.description || '');
+  const [savingBox, setSavingBox] = useState(false);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
@@ -29,6 +34,8 @@ export default function BoxItemsScreen({ route, navigation }) {
       const [allBoxes, purchaseData] = await Promise.all([getAllBoxes(), getPurchases()]);
       setBoxes((allBoxes || []).filter((b) => b.id !== boxId));
       setPurchases(purchaseData || []);
+      const fresh = (allBoxes || []).find((b) => b.id === boxId);
+      if (fresh) setCurrentBox(fresh);
     } catch (e) {
       console.log(e);
     } finally {
@@ -41,6 +48,33 @@ export default function BoxItemsScreen({ route, navigation }) {
       load();
     }, [load])
   );
+
+  const openEdit = () => {
+    setEditName(currentBox?.name || '');
+    setEditDescription(currentBox?.description || '');
+    setEditVisible(true);
+  };
+
+  const saveBox = async () => {
+    if (savingBox) return;
+    if (!editName.trim()) {
+      Alert.alert('Name required', 'Give the box a name.');
+      return;
+    }
+    setSavingBox(true);
+    try {
+      const updated = await updateBox(boxId, {
+        name: editName.trim(),
+        description: editDescription.trim(),
+      });
+      setCurrentBox((current) => ({ ...current, ...updated }));
+      setEditVisible(false);
+    } catch (error) {
+      Alert.alert('Could not save', error.message || 'Try again.');
+    } finally {
+      setSavingBox(false);
+    }
+  };
 
   const moveAll = async (targetBox) => {
     try {
@@ -89,12 +123,18 @@ export default function BoxItemsScreen({ route, navigation }) {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        {currentBox?.description ? (
+          <Text style={styles.description}>{currentBox.description}</Text>
+        ) : null}
         <View style={styles.actions}>
           <View style={styles.actionButton}>
             <Button
               title="Add Item to this Box"
-              onPress={() => navigation.navigate('AddItem', { boxId: box?.id })}
+              onPress={() => navigation.navigate('AddItem', { boxId: boxId })}
             />
+          </View>
+          <View style={styles.actionButton}>
+            <Button title="Edit Box" onPress={openEdit} />
           </View>
         </View>
         {items.length > 0 ? (
@@ -117,6 +157,43 @@ export default function BoxItemsScreen({ route, navigation }) {
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
         />
       )}
+
+      <Modal
+        visible={editVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setEditVisible(false)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Edit box</Text>
+            <Text style={styles.label}>Name</Text>
+            <TextInput
+              style={styles.input}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="Box name"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={styles.label}>Description</Text>
+            <TextInput
+              style={[styles.input, styles.descriptionInput]}
+              value={editDescription}
+              onChangeText={setEditDescription}
+              placeholder="What's in this box?"
+              placeholderTextColor={colors.muted}
+              multiline
+            />
+            <Button
+              title={savingBox ? 'Saving...' : 'Save'}
+              onPress={saveBox}
+              disabled={savingBox}
+            />
+            <View style={styles.modalSpacer} />
+            <Button title="Cancel" onPress={() => setEditVisible(false)} />
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalBg}>
