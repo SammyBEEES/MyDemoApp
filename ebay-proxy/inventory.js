@@ -395,7 +395,6 @@ export const createInventoryRouter = () => {
           })
           .join('');
         return `<section class="card">
-          <div class="thumbs">${images}</div>
           <div class="details">
             <h2><span class="pos">#${index + 1}</span> ${esc(row.name)}</h2>
             <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
@@ -404,6 +403,7 @@ export const createInventoryRouter = () => {
               ${row.ebayItemId ? `<a class="secondary" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
             </div>
           </div>
+          <div class="thumbs">${images}</div>
         </section>`;
       })
       .join('');
