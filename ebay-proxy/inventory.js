@@ -122,6 +122,8 @@ ensureColumn('items', 'condition', "TEXT DEFAULT 'New'");
 ensureColumn('items', 'listingStatus', "TEXT DEFAULT 'not_listed'");
 ensureColumn('items', 'photoUris', 'TEXT');
 ensureColumn('items', 'specifics', 'TEXT');
+ensureColumn('items', 'facebookListed', 'INTEGER DEFAULT 0');
+ensureColumn('items', 'facebookListedAt', 'INTEGER');
 ensureColumn('items', 'listedPrice', 'REAL');
 ensureColumn('items', 'listedAt', 'INTEGER');
 ensureColumn('sales', 'quantity', 'INTEGER DEFAULT 1');
@@ -272,6 +274,7 @@ const itemOut = (req, row) => {
     quantity: row.quantity ?? 1,
     condition: row.condition || 'New',
     listingStatus: row.listingStatus || 'not_listed',
+    facebookListed: Boolean(row.facebookListed),
     specifics,
     imageUri: row.imageUri ? displayUrl(req, row.imageUri) : photos[0] || null,
     photos,
@@ -478,6 +481,18 @@ export const createInventoryRouter = () => {
     res.json(db.prepare('SELECT * FROM boxes WHERE id = ?').get(req.params.id));
   });
 
+  router.post('/boxes/:id/facebook-listed', (req, res) => {
+    const listed = req.body?.listed ? 1 : 0;
+    const timestamp = now();
+    const result = db
+      .prepare(
+        `UPDATE items SET facebookListed = ?, facebookListedAt = ?, updatedAt = ?
+         WHERE boxId = ?`
+      )
+      .run(listed, listed ? timestamp : null, timestamp, req.params.id);
+    res.json({ ok: true, updated: Number(result.changes) || 0, listed: Boolean(listed) });
+  });
+
   router.get('/boxes/:id', (req, res) => {
     const row = db.prepare('SELECT * FROM boxes WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Box not found' });
@@ -614,6 +629,8 @@ export const createInventoryRouter = () => {
     'ebaySku',
     'status',
     'soldAt',
+    'facebookListed',
+    'facebookListedAt',
     'condition',
     'listingStatus',
     'photoUris',
@@ -661,6 +678,30 @@ export const createInventoryRouter = () => {
       }
     }
     res.json(itemOut(req, db.prepare('SELECT * FROM items WHERE id = ?').get(req.params.id)));
+  });
+
+  router.post('/items/facebook-listed', (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    const listed = req.body?.listed ? 1 : 0;
+    if (ids.length === 0) return res.json({ ok: true, updated: 0, listed: Boolean(listed) });
+
+    const timestamp = now();
+    const statement = db.prepare(
+      'UPDATE items SET facebookListed = ?, facebookListedAt = ?, updatedAt = ? WHERE id = ?'
+    );
+    let updated = 0;
+    db.exec('BEGIN');
+    try {
+      for (const id of ids) {
+        const result = statement.run(listed, listed ? timestamp : null, timestamp, id);
+        updated += Number(result.changes) || 0;
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      return res.status(500).json({ error: error.message });
+    }
+    res.json({ ok: true, updated, listed: Boolean(listed) });
   });
 
   router.delete('/items/:id', (req, res) => {

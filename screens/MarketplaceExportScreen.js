@@ -13,7 +13,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as XLSX from 'xlsx';
 import { initDB } from '../db/init';
-import { getAllBoxes, getAllItems } from '../services/inventoryRepo';
+import { getAllBoxes, getAllItems, setItemsFacebookListed } from '../services/inventoryRepo';
 import { Alert } from '../services/alert';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -33,6 +33,7 @@ export default function MarketplaceExportScreen({ navigation }) {
   const [selected, setSelected] = useState({});
   const [price, setPrice] = useState('1');
   const [loading, setLoading] = useState(true);
+  const [marking, setMarking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -97,6 +98,23 @@ export default function MarketplaceExportScreen({ navigation }) {
       });
       return next;
     });
+  };
+
+  const selectedListedAll =
+    selectedIds.length > 0 &&
+    selectedIds.every((id) => items.find((item) => item.id === id)?.facebookListed);
+
+  const toggleSelectedFacebook = async () => {
+    if (selectedIds.length === 0 || marking) return;
+    setMarking(true);
+    try {
+      await setItemsFacebookListed(selectedIds, !selectedListedAll);
+      await load();
+    } catch (error) {
+      Alert.alert('Could not update', error.message || 'Try again.');
+    } finally {
+      setMarking(false);
+    }
   };
 
   const conditionFor = (item) => CONDITION_MAP[item.condition] || 'Used - Good';
@@ -167,6 +185,7 @@ export default function MarketplaceExportScreen({ navigation }) {
           <Text style={styles.meta} numberOfLines={1}>
             {conditionFor(item)}
             {item.listedPrice ? ` · listed $${item.listedPrice}` : ''}
+            {item.facebookListed ? ' · FB listed' : ''}
           </Text>
         </View>
       </TouchableOpacity>
@@ -222,6 +241,18 @@ export default function MarketplaceExportScreen({ navigation }) {
         </TouchableOpacity>
         <TouchableOpacity style={styles.secondary} onPress={openBoard} activeOpacity={0.8}>
           <Text style={styles.secondaryText}>Open photo board</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.secondary}
+          onPress={toggleSelectedFacebook}
+          activeOpacity={0.8}
+          disabled={marking || selectedIds.length === 0}
+        >
+          <Text style={styles.secondaryText}>
+            {selectedListedAll
+              ? `Undo Facebook listing (${selectedIds.length})`
+              : `Mark ${selectedIds.length || ''} as listed on Facebook`}
+          </Text>
         </TouchableOpacity>
       </View>
       {loading ? <Text style={styles.message}>Loading...</Text> : null}

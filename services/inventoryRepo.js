@@ -167,6 +167,18 @@ export const moveAllItemsFromBox = async (fromBoxId, toBoxId) => {
   });
 };
 
+export const setItemsFacebookListed = async (ids, listed) =>
+  apiRequest(`${INVENTORY}/items/facebook-listed`, {
+    method: 'POST',
+    body: { ids, listed },
+  });
+
+export const setBoxFacebookListed = async (boxId, listed) =>
+  apiRequest(`${INVENTORY}/boxes/${encode(boxId)}/facebook-listed`, {
+    method: 'POST',
+    body: { listed },
+  });
+
 export const deleteItem = async (id) =>
   apiRequest(`${INVENTORY}/items/${encode(id)}`, { method: 'DELETE' });
 

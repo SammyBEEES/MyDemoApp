@@ -4,7 +4,7 @@ import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox, getPurchases, updateBox } from '../services/inventoryRepo';
+import { getItemsByBoxId, getAllBoxes, moveAllItemsFromBox, getPurchases, updateBox, setBoxFacebookListed } from '../services/inventoryRepo';
 import { useTheme } from '../theme/ThemeProvider';
 
 export default function BoxItemsScreen({ route, navigation }) {
@@ -76,6 +76,18 @@ export default function BoxItemsScreen({ route, navigation }) {
     }
   };
 
+  const listedCount = items.filter((item) => item.facebookListed).length;
+  const allListed = items.length > 0 && listedCount === items.length;
+
+  const toggleFacebook = async () => {
+    try {
+      await setBoxFacebookListed(boxId, !allListed);
+      await load();
+    } catch (error) {
+      Alert.alert('Could not update', error.message || 'Try again.');
+    }
+  };
+
   const moveAll = async (targetBox) => {
     try {
       await moveAllItemsFromBox(boxId, targetBox.id);
@@ -116,6 +128,7 @@ export default function BoxItemsScreen({ route, navigation }) {
         <Text style={styles.name}>{item.name}</Text>
         <Text style={styles.meta}>Qty: {item.quantity}</Text>
         {lotLabel(item) ? <Text style={styles.lot}>{lotLabel(item)}</Text> : null}
+        {item.facebookListed ? <Text style={styles.fbBadge}>Listed on Facebook</Text> : null}
       </View>
     </TouchableOpacity>
   );
@@ -141,6 +154,12 @@ export default function BoxItemsScreen({ route, navigation }) {
           <View style={styles.actions}>
             <View style={styles.actionButton}>
               <Button title="Move all items" onPress={() => setModalVisible(true)} />
+            </View>
+            <View style={styles.actionButton}>
+              <Button
+                title={allListed ? 'Undo Facebook listing' : 'Facebook listed'}
+                onPress={toggleFacebook}
+              />
             </View>
           </View>
         ) : null}
