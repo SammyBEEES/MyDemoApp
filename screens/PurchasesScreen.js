@@ -107,13 +107,21 @@ export default function PurchasesScreen({ navigation }) {
       setDistance(String(result.miles ?? ''));
       await AsyncStorage.setItem('inventory.startAddress', start);
       const negative = Number(result.miles) < 0;
+      const matched = [
+        result.from ? `From: ${result.from}` : null,
+        result.to ? `To: ${result.to}` : null,
+        result.end ? `End: ${result.end}` : null,
+      ]
+        .filter(Boolean)
+        .join('\n');
       Alert.alert(
         'Miles calculated',
-        negative
+        (negative
           ? `${result.miles} mi — this stop was on the way home, so it offsets the earlier purchase.`
           : useHome
             ? `${result.miles} mi (pickup + home, minus the ${result.subtracted} mi commute)`
-            : `${result.miles} mi round trip`
+            : `${result.miles} mi round trip`) +
+          (matched ? `\n\nMatched:\n${matched}` : '')
       );
     } catch (error) {
       Alert.alert('Could not calculate', error.message || 'Check the addresses and try again.');
