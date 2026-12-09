@@ -114,13 +114,17 @@ export default function PurchasesScreen({ navigation }) {
       ]
         .filter(Boolean)
         .join('\n');
+      const warnings = (result.warnings || [])
+        .map((warning) => `⚠ ${warning.field}: ${warning.message}`)
+        .join('\n');
       Alert.alert(
-        'Miles calculated',
+        warnings ? 'Check the addresses' : 'Miles calculated',
         (negative
           ? `${result.miles} mi — this stop was on the way home, so it offsets the earlier purchase.`
           : useHome
             ? `${result.miles} mi (pickup + home, minus the ${result.subtracted} mi commute)`
             : `${result.miles} mi round trip`) +
+          (warnings ? `\n\n${warnings}` : '') +
           (matched ? `\n\nMatched:\n${matched}` : '')
       );
     } catch (error) {

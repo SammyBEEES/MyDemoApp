@@ -417,13 +417,45 @@ export const createInventoryRouter = () => {
   //   from=A&to=B&end=C&subtract=true  ->  (A->B + B->C) - A->C
   const geocodeAddress = async (query) => {
     const response = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1` +
+        `&q=${encodeURIComponent(query)}`,
       { headers: { 'User-Agent': 'inventory-app/1.0 (personal use)' } }
     );
     if (!response.ok) return null;
     const data = await response.json();
     const hit = Array.isArray(data) ? data[0] : null;
-    return hit ? { lat: Number(hit.lat), lon: Number(hit.lon), label: hit.display_name } : null;
+    if (!hit) return null;
+    const address = hit.address || {};
+    const iso = String(address['ISO3166-2-lvl4'] || '');
+    return {
+      lat: Number(hit.lat),
+      lon: Number(hit.lon),
+      label: hit.display_name,
+      city: address.city || address.town || address.village || address.hamlet || '',
+      postcode: String(address.postcode || ''),
+      stateCode: iso.startsWith('US-') ? iso.slice(3) : '',
+    };
+  };
+
+  // Silently-wrong matches are the real hazard: compare what the user typed
+  // (ZIP or state) against what actually matched.
+  const inputState = (text) => {
+    const match = text.match(/,\s*([A-Za-z]{2})\b/);
+    return match ? match[1].toUpperCase() : '';
+  };
+  const inputZip = (text) => (text.match(/\b(\d{5})\b/) || [])[1] || '';
+
+  const mismatchWarning = (typed, hit) => {
+    if (!hit) return null;
+    const zip = inputZip(typed);
+    if (zip && hit.postcode && !hit.postcode.startsWith(zip.slice(0, 3))) {
+      return `you entered ZIP ${zip} but it matched ${hit.city || ''} ${hit.postcode}`.trim();
+    }
+    const state = inputState(typed);
+    if (!zip && state && hit.stateCode && state !== hit.stateCode) {
+      return `you entered ${state} but it matched ${hit.city || ''} ${hit.stateCode}`.trim();
+    }
+    return null;
   };
 
   const drivingMiles = async (points) => {
@@ -461,6 +493,16 @@ export const createInventoryRouter = () => {
         return res.status(404).json({ error: 'Could not find one of the addresses' });
       }
 
+      const warnings = [];
+      for (const [field, typed, hit] of [
+        ['start', from, origin],
+        ['pickup', to, pickup],
+        ['home', end, finish],
+      ]) {
+        const warning = mismatchWarning(typed, hit);
+        if (warning) warnings.push({ field, message: warning });
+      }
+
       const outbound = await drivingMiles([origin, pickup]);
       let miles = outbound;
 
@@ -484,6 +526,7 @@ export const createInventoryRouter = () => {
         to: pickup.label,
         end: finish?.label || null,
         subtracted: subtract && finish ? round1(await drivingMiles([origin, finish])) : 0,
+        warnings,
       });
     } catch (error) {
       res.status(500).json({ error: error.message });
