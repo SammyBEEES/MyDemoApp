@@ -295,7 +295,14 @@ const validBoxId = (value) =>
 const validPurchaseId = (value) =>
   value && db.prepare('SELECT 1 AS found FROM purchases WHERE id = ?').get(value) ? value : null;
 
+// The photo board is a browser page: it cannot send the key header, and its
+// <img> tags cannot either. Those two routes are read-only and tailnet-only.
+const PUBLIC_PREFIXES = ['/marketplace/photos', '/marketplace/image'];
+
 const requireKey = (req, res, next) => {
+  if (PUBLIC_PREFIXES.some((prefix) => req.path.startsWith(prefix))) {
+    return next();
+  }
   const key = req.get('x-inventory-key') || req.query.key;
   if (key !== INVENTORY_KEY) {
     return res.status(401).json({ error: 'Invalid server key' });
