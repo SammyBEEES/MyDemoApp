@@ -660,7 +660,7 @@ export const createInventoryRouter = () => {
         <div class="meta"><span class="idx">#${index + 1}</span>
           <span class="who">${esc(entry.counterparty || 'Unknown')}</span>
           <span class="when">${esc(entry.date || '')}</span>
-          <span class="flag">${esc(entry.confidence || '')} · ${entry.price ? 'price found' : 'no price'}</span></div>
+          <span class="flag">${esc(entry.confidence || '')} · ${entry.messages || 0} msgs · ${entry.price ? 'price found' : 'no price'}</span></div>
         <h2>${esc(entry.item || 'Untitled listing')}</h2>
         <p class="snippet">${esc(entry.snippet || '')}</p>
         <div class="fields">

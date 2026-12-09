@@ -138,11 +138,16 @@ def parse_thread(path):
         if address_tmp:
             break
 
+    message_count = len(messages)
+
     if role == "sale":
         confidence = "sale"
     elif address_tmp or buyer_hits >= 2:
         confidence = "purchase"
     elif role == "purchase" and buyer_hits >= 1:
+        confidence = "likely"
+    elif role == "purchase" and message_count >= 8:
+        # Long negotiation with a sold notice: usually a real deal.
         confidence = "likely"
     elif role == "purchase":
         confidence = "maybe"
@@ -199,7 +204,13 @@ def parse_thread(path):
         "price": prices[-1] if prices else "",
         "address": address,
         "confidence": confidence,
-        "score": (1 if prices else 0) * 2 + (3 if address else 0) + buyer_hits,
+        "messages": message_count,
+        "score": (
+            (1 if prices else 0) * 2
+            + (3 if address else 0)
+            + buyer_hits
+            + min(message_count, 12) / 2
+        ),
         "snippet": snippet,
         "thread": os.path.basename(os.path.dirname(path)),
     }
@@ -237,6 +248,7 @@ def main():
         "address",
         "score",
         "pickup_signals",
+        "messages",
         "snippet",
         "thread",
     ]
