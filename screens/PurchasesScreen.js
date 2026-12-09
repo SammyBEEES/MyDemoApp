@@ -148,7 +148,7 @@ export default function PurchasesScreen({ navigation }) {
     setSaving(true);
     try {
       await initDB();
-      const { queued } = await saveNewPurchase(
+      const { id: createdId, queued } = await saveNewPurchase(
         {
           name: name.trim(),
           cost: parsedCost,
@@ -162,6 +162,12 @@ export default function PurchasesScreen({ navigation }) {
         },
         photos
       );
+      const created = {
+        id: createdId,
+        name: name.trim() || 'Purchase',
+        cost: parsedCost,
+        quantity: parsedLotQuantity,
+      };
       closeModal();
       load();
       if (queued) {
@@ -169,6 +175,18 @@ export default function PurchasesScreen({ navigation }) {
           'Saved on this phone',
           'The server is unreachable, so this purchase is waiting to upload. Open Pending Uploads from the My Boxes screen when the server is back.'
         );
+      } else if (createdId) {
+        Alert.alert('Purchase saved', 'Add what you bought to this purchase now?', [
+          { text: 'Later', style: 'cancel' },
+          {
+            text: 'Add item',
+            onPress: () =>
+              navigation.navigate('AddItem', {
+                purchaseId: createdId,
+                purchaseName: created.name,
+              }),
+          },
+        ]);
       }
     } catch (error) {
       Alert.alert('Error', error.message || 'Failed to save purchase');

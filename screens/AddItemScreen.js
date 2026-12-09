@@ -26,7 +26,7 @@ export default function AddItemScreen({ route, navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { boxId: initialBoxId, purchaseId: initialPurchaseId } = route.params || {};
+  const { boxId: initialBoxId, purchaseId: initialPurchaseId, purchaseName } = route.params || {};
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -265,6 +265,7 @@ export default function AddItemScreen({ route, navigation }) {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.title}>Add Item</Text>
+      {purchaseName ? <Text style={styles.hint}>Adding to purchase: {purchaseName}</Text> : null}
       <TextInput
         style={styles.input}
         placeholder="Name"
