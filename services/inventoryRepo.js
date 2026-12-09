@@ -177,7 +177,8 @@ export const calculateMileage = async (from, to, options = {}) => {
   } else {
     params.set('roundtrip', options.roundTrip === false ? 'false' : 'true');
   }
-  return apiRequest(`${INVENTORY}/geo/route?${params.toString()}`);
+  // Geocoding is rate-limited server-side, so allow well beyond the default 8s.
+  return apiRequest(`${INVENTORY}/geo/route?${params.toString()}`, { timeout: 30000 });
 };
 
 export const setItemsFacebookListed = async (ids, listed) =>
