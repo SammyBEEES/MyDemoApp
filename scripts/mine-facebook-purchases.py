@@ -53,17 +53,17 @@ def visible_lines(path):
     return [line.strip() for line in text.split("\n") if line.strip()]
 
 
+SOLD = re.compile(r"^(.*?)\s+sold\s+(.+)$", re.I)
+YOU_SOLD = re.compile(r"^you sold\s+(.+)$", re.I)
+
+
 def parse_thread(path):
     lines = visible_lines(path)
     if not lines:
         return None
     title = lines[0]
-    if "·" not in title:
-        return None
-    owner, item = [part.strip() for part in title.split("·", 1)]
-    if owner.lower().startswith("samuel"):
-        return None  # Samuel was the seller here
 
+    # Messages with their following timestamp.
     messages = []
     pending = []
     for line in lines:
@@ -77,7 +77,42 @@ def parse_thread(path):
         else:
             pending.append(line)
 
-    if not messages:
+    system_messages = []
+    for index, line in enumerate(lines):
+        if TIMESTAMP.match(line) or "·" in line:
+            continue
+        system_messages.append((line, lines[index + 1] if index + 1 < len(lines) else ""))
+
+    # Determine role from the completion notices: who sold?
+    role = None
+    sold_item = ""
+    sold_when = ""
+    for line, when in system_messages:
+        you = YOU_SOLD.match(line)
+        if you:
+            role = "sale"
+            sold_item = you.group(1).strip()
+            sold_when = when if TIMESTAMP.match(when) else sold_when
+            continue
+        sold = SOLD.match(line)
+        if sold and "marked" not in line.lower():
+            seller = sold.group(1).strip()
+            sold_item = sold.group(2).strip()
+            sold_when = when if TIMESTAMP.match(when) else sold_when
+            if seller.lower() in ("you", "samuel benoit", "samuel"):
+                role = "sale"
+            else:
+                role = "purchase"
+            break
+
+    if role is None:
+        lowered = "\n".join(m["body"] for m in messages).lower()
+        if re.search(r"i'?ll take|on my way|coming to (pick|get)|is this available", lowered):
+            role = "purchase"
+        elif re.search(r"when can you (pick|come)|it'?s available|still interested", lowered):
+            role = "sale"
+
+    if role is None:
         return None
 
     def parsed_time(value):
@@ -86,13 +121,21 @@ def parse_thread(path):
         except ValueError:
             return None
 
-    dated = [m for m in messages if parsed_time(m["when"])]
-    when = parsed_time(dated[-1]["when"]) if dated else None
+    when = parsed_time(sold_when)
+    if when is None:
+        dated = [parsed_time(m["when"]) for m in messages if parsed_time(m["when"])]
+        when = dated[-1] if dated else None
+
+    others = [
+        m["sender"]
+        for m in messages
+        if not m["sender"].lower().startswith("samuel")
+    ]
+    counterparty = others[0] if others else (title.split("·")[0].strip() if "·" in title else "")
+
+    item = sold_item or (title.split("·", 1)[1].strip() if "·" in title else title)
 
     joined = "\n".join(m["body"] for m in messages)
-    title_price = MONEY.search(item)
-
-    # Prices: explicit "$x", "x each/obo", or short haggling lines ("300?").
     prices = [int(v) for v in MONEY.findall(joined)]
     prices += [int(v) for v in BARE_MONEY.findall(joined)]
     for message in messages:
@@ -101,12 +144,11 @@ def parse_thread(path):
             match = SHORT_NUMBER.match(body)
             if match:
                 prices.append(int(match.group(1)))
+    title_price = MONEY.search(item)
     if title_price:
         prices.append(int(title_price.group(1)))
     prices = [p for p in prices if 5 <= p <= 5000]
 
-    # Address must come from the other person (not Samuel's own details),
-    # and should look like a real delivery address.
     address = ""
     for message in messages:
         if message["sender"].lower().startswith("samuel"):
@@ -123,23 +165,18 @@ def parse_thread(path):
         if address:
             break
 
-    pickups = len(PICKUP_WORDS.findall(joined))
-    has_address = 1 if address else 0
-    has_price = 1 if prices else 0
-
-    snippet_parts = [m["body"] for m in messages[-3:]]
-    snippet = " | ".join(part[:90] for part in snippet_parts)[:240]
+    snippet = " | ".join(m["body"][:90] for m in messages[-3:])[:240]
 
     return {
+        "role": role,
         "date": when.strftime("%Y-%m-%d") if when else "",
-        "counterparty": owner,
-        "item": item,
+        "counterparty": counterparty,
+        "item": item[:120],
         "price": prices[-1] if prices else "",
         "address": address,
-        "pickup_signals": pickups,
+        "score": (1 if prices else 0) * 2 + (3 if address else 0),
         "snippet": snippet,
         "thread": os.path.basename(os.path.dirname(path)),
-        "score": has_price * 2 + has_address * 3 + min(pickups, 4),
     }
 
 
@@ -162,8 +199,11 @@ def main():
             rows.append(entry)
 
     rows.sort(key=lambda r: (r["score"], r["date"]), reverse=True)
+    purchases = [r for r in rows if r["role"] == "purchase"]
+    sales = [r for r in rows if r["role"] == "sale"]
 
     columns = [
+        "role",
         "date",
         "counterparty",
         "item",
@@ -186,8 +226,8 @@ def main():
     with_price = [r for r in rows if r["price"]]
     with_address = [r for r in rows if r["address"]]
     print(
-        f"threads={len(files)} candidates={len(rows)} "
-        f"with_price={len(with_price)} with_address={len(with_address)} strong={len(strong)}"
+        f"threads={len(files)} purchases={len(purchases)} sales={len(sales)} "
+        f"with_price={len(with_price)} with_address={len(with_address)}"
     )
     print(f"written: {OUT}")
     print(f"written: {OUT}.json")

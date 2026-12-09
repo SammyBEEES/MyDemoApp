@@ -590,7 +590,7 @@ export const createInventoryRouter = () => {
     db.exec('BEGIN');
     try {
       for (const entry of list) {
-        if (entry.decision !== 'keep' || entry.imported) continue;
+        if (entry.decision !== 'keep' || entry.imported || entry.role === 'sale') continue;
         const cost = Number(entry.price);
         if (!Number.isFinite(cost) || cost <= 0) {
           skipped += 1;
@@ -633,8 +633,10 @@ export const createInventoryRouter = () => {
 
   router.get('/facebook/review', (req, res) => {
     const list = readCandidates();
-    const pending = list.filter((entry) => !entry.decision);
-    const kept = list.filter((entry) => entry.decision === 'keep' && !entry.imported);
+    const pending = list.filter((entry) => !entry.decision && entry.role !== 'sale');
+    const kept = list.filter(
+      (entry) => entry.decision === 'keep' && !entry.imported && entry.role !== 'sale'
+    );
 
     const esc = (value) =>
       String(value ?? '')
@@ -648,7 +650,8 @@ export const createInventoryRouter = () => {
         (entry, index) => `<article class="card" data-thread="${esc(entry.thread)}">
         <div class="meta"><span class="idx">#${index + 1}</span>
           <span class="who">${esc(entry.counterparty || 'Unknown')}</span>
-          <span class="when">${esc(entry.date || '')}</span></div>
+          <span class="when">${esc(entry.date || '')}</span>
+          <span class="flag">${entry.price ? 'price found' : 'no price'}</span></div>
         <h2>${esc(entry.item || 'Untitled listing')}</h2>
         <p class="snippet">${esc(entry.snippet || '')}</p>
         <div class="fields">
@@ -677,6 +680,7 @@ export const createInventoryRouter = () => {
   .card { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
   .meta { display: flex; gap: 10px; font-size: 12px; color: #666; margin-bottom: 6px; }
   .idx { font-weight: 700; }
+  .flag { margin-left: auto; color: ${'#888'}; }
   .card h2 { font-size: 15px; margin: 0 0 6px; }
   .snippet { color: #444; font-size: 13px; margin: 0 0 10px; }
   .fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
