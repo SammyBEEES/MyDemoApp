@@ -27,6 +27,11 @@ MONEY = re.compile(r"\$\s?(\d{1,5})(?:\.\d{2})?")
 BARE_MONEY = re.compile(r"\b(\d{2,4})\s?(?:cash|dollars|obo|each|for all|for the)\b", re.I)
 # Short negotiation lines like "300?" or "how about 250"
 SHORT_NUMBER = re.compile(r"^[^a-zA-Z]{0,12}(\d{2,4})\s*(?:\?|$|obo|cash)?$", re.I)
+BUYER_HINTS = re.compile(
+    r"i'?ll take|i will take|on my way|coming to (pick|get)|picked (it )?up|"
+    r"just picked|eta|see you|sounds good|i can (do|pick)|i'?ll be there|cash|venmo|paid",
+    re.I,
+)
 SYSTEM = re.compile(
     r"started this chat|sold |reacted to|sent an attachment|changed the (subject|theme)|"
     r"joined the (group|chat)|left the (group|chat)|\bYou (sent|created)\b",
@@ -55,6 +60,7 @@ def visible_lines(path):
 
 SOLD = re.compile(r"^(.*?)\s+sold\s+(.+)$", re.I)
 YOU_SOLD = re.compile(r"^you sold\s+(.+)$", re.I)
+YOU_MARKED = re.compile(r"^you marked the listing as (?:sold|pending)", re.I)
 
 
 def parse_thread(path):
@@ -88,6 +94,9 @@ def parse_thread(path):
     sold_item = ""
     sold_when = ""
     for line, when in system_messages:
+        if YOU_MARKED.match(line):
+            role = "sale"
+            continue
         you = YOU_SOLD.match(line)
         if you:
             role = "sale"
@@ -105,15 +114,44 @@ def parse_thread(path):
                 role = "purchase"
             break
 
-    if role is None:
-        lowered = "\n".join(m["body"] for m in messages).lower()
-        if re.search(r"i'?ll take|on my way|coming to (pick|get)|is this available", lowered):
-            role = "purchase"
-        elif re.search(r"when can you (pick|come)|it'?s available|still interested", lowered):
-            role = "sale"
+    # A "sold" notice means the listing was marked sold — not necessarily to
+    # Samuel. Require evidence from Samuel's own messages before calling it a
+    # purchase: arranging pickup, agreeing a price, or receiving an address.
+    samuel_said = "\n".join(
+        m["body"] for m in messages if m["sender"].lower().startswith("samuel")
+    )
+    buyer_hits = len(BUYER_HINTS.findall(samuel_said))
 
-    if role is None:
+    address_tmp = ""
+    for message in messages:
+        if message["sender"].lower().startswith("samuel"):
+            continue
+        for line in message["body"].split("\n"):
+            lowered_line = line.lower()
+            has_zip = bool(ZIP.search(line)) and len(line) < 90
+            looks_like_address = bool(STREET.search(line)) or bool(
+                re.search(r",\s*[A-Za-z .]{2,20},\s*[A-Z]{2}\b", line)
+            )
+            if has_zip and looks_like_address and "samuel benoit" not in lowered_line:
+                address_tmp = line.strip()
+                break
+        if address_tmp:
+            break
+
+    if role == "sale":
+        confidence = "sale"
+    elif address_tmp or buyer_hits >= 2:
+        confidence = "purchase"
+    elif role == "purchase" and buyer_hits >= 1:
+        confidence = "likely"
+    elif role == "purchase":
+        confidence = "maybe"
+    else:
+        confidence = None
+
+    if confidence is None:
         return None
+    role = "sale" if confidence == "sale" else "purchase"
 
     def parsed_time(value):
         try:
@@ -149,21 +187,7 @@ def parse_thread(path):
         prices.append(int(title_price.group(1)))
     prices = [p for p in prices if 5 <= p <= 5000]
 
-    address = ""
-    for message in messages:
-        if message["sender"].lower().startswith("samuel"):
-            continue
-        for line in message["body"].split("\n"):
-            lowered = line.lower()
-            has_zip = bool(ZIP.search(line)) and len(line) < 90
-            looks_like_address = bool(STREET.search(line)) or bool(
-                re.search(r",\s*[A-Za-z .]{2,20},\s*[A-Z]{2}\b", line)
-            )
-            if has_zip and looks_like_address and "samuel benoit" not in lowered:
-                address = line.strip()
-                break
-        if address:
-            break
+    address = address_tmp
 
     snippet = " | ".join(m["body"][:90] for m in messages[-3:])[:240]
 
@@ -174,7 +198,8 @@ def parse_thread(path):
         "item": item[:120],
         "price": prices[-1] if prices else "",
         "address": address,
-        "score": (1 if prices else 0) * 2 + (3 if address else 0),
+        "confidence": confidence,
+        "score": (1 if prices else 0) * 2 + (3 if address else 0) + buyer_hits,
         "snippet": snippet,
         "thread": os.path.basename(os.path.dirname(path)),
     }
@@ -204,6 +229,7 @@ def main():
 
     columns = [
         "role",
+        "confidence",
         "date",
         "counterparty",
         "item",
@@ -225,9 +251,13 @@ def main():
     strong = [r for r in rows if r["score"] >= 5]
     with_price = [r for r in rows if r["price"]]
     with_address = [r for r in rows if r["address"]]
+    strong = [r for r in purchases if r.get("confidence") == "purchase"]
+    likely = [r for r in purchases if r.get("confidence") == "likely"]
+    maybe = [r for r in purchases if r.get("confidence") == "maybe"]
     print(
-        f"threads={len(files)} purchases={len(purchases)} sales={len(sales)} "
-        f"with_price={len(with_price)} with_address={len(with_address)}"
+        f"threads={len(files)} purchases={len(purchases)} "
+        f"(strong={len(strong)} likely={len(likely)} maybe={len(maybe)}) "
+        f"sales={len(sales)} with_price={len(with_price)} with_address={len(with_address)}"
     )
     print(f"written: {OUT}")
     print(f"written: {OUT}.json")

@@ -633,7 +633,16 @@ export const createInventoryRouter = () => {
 
   router.get('/facebook/review', (req, res) => {
     const list = readCandidates();
-    const pending = list.filter((entry) => !entry.decision && entry.role !== 'sale');
+    const includeMaybe = req.query.include === 'maybe';
+    const maybeCount = list.filter(
+      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'maybe'
+    ).length;
+    const pending = list.filter(
+      (entry) =>
+        !entry.decision &&
+        entry.role !== 'sale' &&
+        (includeMaybe || entry.confidence !== 'maybe')
+    );
     const kept = list.filter(
       (entry) => entry.decision === 'keep' && !entry.imported && entry.role !== 'sale'
     );
@@ -651,7 +660,7 @@ export const createInventoryRouter = () => {
         <div class="meta"><span class="idx">#${index + 1}</span>
           <span class="who">${esc(entry.counterparty || 'Unknown')}</span>
           <span class="when">${esc(entry.date || '')}</span>
-          <span class="flag">${entry.price ? 'price found' : 'no price'}</span></div>
+          <span class="flag">${esc(entry.confidence || '')} · ${entry.price ? 'price found' : 'no price'}</span></div>
         <h2>${esc(entry.item || 'Untitled listing')}</h2>
         <p class="snippet">${esc(entry.snippet || '')}</p>
         <div class="fields">
@@ -694,7 +703,13 @@ export const createInventoryRouter = () => {
 <body>
   <h1>Facebook purchases review</h1>
   <div class="bar">
-    <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import</div>
+    <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import${
+      !includeMaybe && maybeCount
+        ? ` · <a href="?include=maybe">show ${maybeCount} low-confidence</a>`
+        : includeMaybe
+          ? ' · <a href="/api/inventory/facebook/review">hide low-confidence</a>'
+          : ''
+    }</div>
     <button class="import" id="import" type="button" ${kept.length ? '' : 'disabled'}>
       Import ${kept.length} kept purchase(s)
     </button>
