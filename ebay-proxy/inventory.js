@@ -398,12 +398,14 @@ export const createInventoryRouter = () => {
           <div class="details">
             <h2><span class="pos">#${index + 1}</span> ${esc(row.name)}</h2>
             <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
+          </div>
+          <div class="right">
+            <div class="thumbs">${images}</div>
             <div class="links">
               <a class="comps" target="_blank" rel="noopener" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(String(row.name || '').slice(0, 80))}&amp;LH_Sold=1&amp;LH_Complete=1&amp;_ipg=60&amp;_sop=13">Sold comps</a>
               ${row.ebayItemId ? `<a class="secondary" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
             </div>
           </div>
-          <div class="thumbs">${images}</div>
         </section>`;
       })
       .join('');
@@ -420,10 +422,11 @@ export const createInventoryRouter = () => {
   .details { flex: 1; min-width: 0; }
   .card h2 { font-size: 15px; margin: 0 0 4px; }
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
-  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; width: 320px; flex: 0 0 320px; }
+  .right { flex: 0 0 320px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
   .pos { display: inline-block; min-width: 26px; color: #888; font-weight: 700; }
-  .links { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
+  .links { display: flex; gap: 12px; align-items: center; }
   .comps {
     display: inline-block; font-size: 15px; font-weight: 700; color: #fff;
     background: #1877F2; padding: 9px 16px; border-radius: 8px; text-decoration: none;
