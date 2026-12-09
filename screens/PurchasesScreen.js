@@ -36,6 +36,20 @@ export default function PurchasesScreen({ navigation }) {
   const [homeAddress, setHomeAddress] = useState('');
   const [workAddress, setWorkAddress] = useState('');
   const [endAtHome, setEndAtHome] = useState(true);
+
+  const addressOptions = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const value of [...startAddresses, homeAddress, workAddress]) {
+      const trimmed = String(value || '').trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(trimmed);
+    }
+    return list;
+  }, [startAddresses, homeAddress, workAddress]);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -61,7 +75,12 @@ export default function PurchasesScreen({ navigation }) {
           setStartAddress((current) => current || list[0] || '');
         })
         .catch(() => {});
-      loadHomeAddress().then(setHomeAddress).catch(() => {});
+      loadHomeAddress()
+        .then((home) => {
+          setHomeAddress(home);
+          setStartAddress((current) => current || home);
+        })
+        .catch(() => {});
       loadWorkAddress().then(setWorkAddress).catch(() => {});
     }, [load])
   );
@@ -333,9 +352,9 @@ export default function PurchasesScreen({ navigation }) {
               value={startAddress}
               onChangeText={setStartAddress}
             />
-            {startAddresses.length > 0 ? (
+            {addressOptions.length > 0 ? (
               <View style={styles.addressChips}>
-                {startAddresses.map((address) => {
+                {addressOptions.map((address) => {
                   const active = address === startAddress.trim();
                   return (
                     <TouchableOpacity
