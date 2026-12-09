@@ -104,11 +104,14 @@ export default function PurchasesScreen({ navigation }) {
         : await calculateMileage(start, pickupAddress.trim());
       setDistance(String(result.miles ?? ''));
       await AsyncStorage.setItem('inventory.startAddress', start);
+      const negative = Number(result.miles) < 0;
       Alert.alert(
         'Miles calculated',
-        useHome
-          ? `${result.miles} mi (pickup + home, minus the ${result.subtracted} mi commute)`
-          : `${result.miles} mi round trip`
+        negative
+          ? `${result.miles} mi — this stop was on the way home, so it offsets the earlier purchase.`
+          : useHome
+            ? `${result.miles} mi (pickup + home, minus the ${result.subtracted} mi commute)`
+            : `${result.miles} mi round trip`
       );
     } catch (error) {
       Alert.alert('Could not calculate', error.message || 'Check the addresses and try again.');
@@ -133,7 +136,7 @@ export default function PurchasesScreen({ navigation }) {
       return;
     }
     const parsedDistance = distance.trim() ? parseFloat(distance) : null;
-    if (parsedDistance !== null && (!Number.isFinite(parsedDistance) || parsedDistance < 0)) {
+    if (parsedDistance !== null && !Number.isFinite(parsedDistance)) {
       Alert.alert('Invalid distance', 'Enter the distance driven as a number.');
       return;
     }

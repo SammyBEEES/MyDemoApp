@@ -408,7 +408,9 @@ export const createInventoryRouter = () => {
         miles *= 2;
       }
 
-      const round1 = (value) => Math.round(Math.max(0, value) * 10) / 10;
+      // Signed on purpose: a stop that was on the way home yields a small
+      // negative figure, which legitimately offsets the earlier purchase.
+      const round1 = (value) => Math.round((Number(value) || 0) * 10) / 10;
       res.json({
         miles: round1(miles),
         oneWay: round1(outbound),
