@@ -395,7 +395,7 @@ export const createInventoryRouter = () => {
           })
           .join('');
         return `<section class="card">
-          <h2>${esc(row.name)}</h2>
+          <h2><span class="pos"></span> ${esc(row.name)}</h2>
           <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
           <div class="thumbs">${images}</div>
           <div class="links">
@@ -406,6 +406,7 @@ export const createInventoryRouter = () => {
       })
       .join('');
 
+    res.set('Cache-Control', 'no-store');
     res.type('html').send(`<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Marketplace photo board</title>
@@ -418,6 +419,10 @@ export const createInventoryRouter = () => {
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
+  .order { display: flex; gap: 8px; align-items: center; margin: 0 0 18px; font-size: 13px; }
+  .order button { padding: 8px 12px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; }
+  .order button.active { background: #1877F2; color: #fff; border-color: #1877F2; font-weight: 700; }
+  .pos { display: inline-block; min-width: 26px; color: #888; font-weight: 700; }
   .links { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
   .comps {
     display: inline-block; font-size: 15px; font-weight: 700; color: #fff;
@@ -430,7 +435,12 @@ export const createInventoryRouter = () => {
 <body>
   <h1>Marketplace photo board</h1>
   <p class="hint">${rows.length} item(s). Drag a photo straight into the Facebook uploader, or right-click to save.</p>
-  ${cards || '<p>No in-stock items with photos.</p>'}
+  <div class="order">
+    <strong>Item order:</strong>
+    <button type="button" data-order="newest">Newest first (spreadsheet order)</button>
+    <button type="button" data-order="oldest" class="active">Oldest first (reverse)</button>
+  </div>
+  <div id="list">${cards || '<p>No in-stock items with photos.</p>'}</div>
 </body></html>`);
   });
 
