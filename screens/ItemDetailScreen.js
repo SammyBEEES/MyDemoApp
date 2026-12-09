@@ -9,12 +9,14 @@ import {
   Modal,
   TextInput,
   TouchableOpacity,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchaseForItem, recordSale } from '../services/inventoryRepo';
 import { Alert } from '../services/alert';
+import { ebayListingUrl, ebayCompsUrl } from '../services/ebayLinks';
 import { useTheme } from '../theme/ThemeProvider';
 
 const DetailRow = ({ label, value, styles }) => (
@@ -208,6 +210,13 @@ export default function ItemDetailScreen({ route, navigation }) {
       ) : null}
 
       <View style={styles.actions}>
+        {item.ebayItemId ? (
+          <Button
+            title="View on eBay"
+            onPress={() => Linking.openURL(ebayListingUrl(item.ebayItemId))}
+          />
+        ) : null}
+        <Button title="eBay sold comps" onPress={() => Linking.openURL(ebayCompsUrl(item.name))} />
         <Button title="List on eBay" onPress={() => navigation.navigate('ListEbay', { item })} />
         <Button
           title="Facebook Marketplace post"

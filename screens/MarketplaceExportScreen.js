@@ -15,6 +15,7 @@ import * as XLSX from 'xlsx';
 import { initDB } from '../db/init';
 import { getAllBoxes, getAllItems, setItemsFacebookListed } from '../services/inventoryRepo';
 import { Alert } from '../services/alert';
+import { ebayCompsUrl } from '../services/ebayLinks';
 import { useTheme } from '../theme/ThemeProvider';
 
 const MAX_ROWS = 50;
@@ -188,6 +189,13 @@ export default function MarketplaceExportScreen({ navigation }) {
             {item.facebookListed ? ' · FB listed' : ''}
           </Text>
         </View>
+        <TouchableOpacity
+          style={styles.comps}
+          onPress={() => Linking.openURL(ebayCompsUrl(item.name))}
+          hitSlop={6}
+        >
+          <Text style={styles.compsText}>comps</Text>
+        </TouchableOpacity>
       </TouchableOpacity>
     );
   };
@@ -330,5 +338,7 @@ const createStyles = (colors) =>
     info: { flex: 1 },
     name: { color: colors.text, fontWeight: '600' },
     meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+    comps: { marginLeft: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
+    compsText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
     message: { color: colors.muted, textAlign: 'center', marginTop: 20 },
   });

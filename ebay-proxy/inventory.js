@@ -510,7 +510,11 @@ export const createInventoryRouter = () => {
           <h2>${esc(row.name)}</h2>
           <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
           <div class="thumbs">${images}</div>
-          <a class="zip" href="/api/inventory/marketplace/photos/${encodeURIComponent(row.id)}.zip">Download all photos (.zip)</a>
+          <div class="links">
+            <a class="zip" href="/api/inventory/marketplace/photos/${encodeURIComponent(row.id)}.zip">Download all photos (.zip)</a>
+            ${row.ebayItemId ? `<a class="zip" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
+            <a class="zip" target="_blank" rel="noopener" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(String(row.name || '').slice(0, 80))}&amp;LH_Sold=1&amp;LH_Complete=1&amp;_ipg=60">Sold comps</a>
+          </div>
         </section>`;
       })
       .join('');
@@ -527,7 +531,8 @@ export const createInventoryRouter = () => {
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
-  .zip { display: inline-block; margin-top: 10px; font-size: 12px; color: #1877F2; text-decoration: none; font-weight: 600; }
+  .links { margin-top: 10px; display: flex; gap: 14px; }
+  .zip { display: inline-block; font-size: 12px; color: #1877F2; text-decoration: none; font-weight: 600; }
   .zip:hover { text-decoration: underline; }
 </style></head>
 <body>
