@@ -1,10 +1,11 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, Button, StyleSheet, Modal, TextInput, ScrollView, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getPurchases } from '../services/inventoryRepo';
+import { getPurchases, calculateMileage } from '../services/inventoryRepo';
 import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
 import { saveNewPurchase } from '../services/capture';
@@ -27,6 +28,9 @@ export default function PurchasesScreen({ navigation }) {
   const [distance, setDistance] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(todayDateInput());
   const [supplier, setSupplier] = useState('');
+  const [pickupAddress, setPickupAddress] = useState('');
+  const [startAddress, setStartAddress] = useState('');
+  const [calculating, setCalculating] = useState(false);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -46,6 +50,11 @@ export default function PurchasesScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       load();
+      AsyncStorage.getItem('inventory.startAddress')
+        .then((value) => {
+          if (value) setStartAddress(value);
+        })
+        .catch(() => {});
     }, [load])
   );
 
@@ -64,8 +73,29 @@ export default function PurchasesScreen({ navigation }) {
     setDistance('');
     setPurchaseDate(todayDateInput());
     setSupplier('');
+    setPickupAddress('');
+    setCalculating(false);
     setNotes('');
     setPhotos([]);
+  };
+
+  const calculateDistance = async () => {
+    if (calculating) return;
+    if (!pickupAddress.trim() || !startAddress.trim()) {
+      Alert.alert('Addresses needed', 'Enter where you started and the pickup address.');
+      return;
+    }
+    setCalculating(true);
+    try {
+      const result = await calculateMileage(startAddress.trim(), pickupAddress.trim());
+      setDistance(String(result.miles ?? ''));
+      await AsyncStorage.setItem('inventory.startAddress', startAddress.trim());
+      Alert.alert('Miles calculated', `${result.miles} mi round trip`);
+    } catch (error) {
+      Alert.alert('Could not calculate', error.message || 'Check the addresses and try again.');
+    } finally {
+      setCalculating(false);
+    }
   };
 
   const createPurchase = async () => {
@@ -102,6 +132,8 @@ export default function PurchasesScreen({ navigation }) {
           cost: parsedCost,
           quantity: parsedLotQuantity,
           distanceDriven: parsedDistance,
+          pickupAddress: pickupAddress.trim() || null,
+          startAddress: startAddress.trim() || null,
           purchaseDate: timestamp || undefined,
           supplier: supplier.trim() || null,
           notes: notes.trim() || null,
@@ -239,6 +271,29 @@ export default function PurchasesScreen({ navigation }) {
               value={purchaseDate}
               onChangeText={setPurchaseDate}
             />
+            <Text style={styles.label}>Started from</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Home address or town"
+              placeholderTextColor={colors.muted}
+              value={startAddress}
+              onChangeText={setStartAddress}
+            />
+            <Text style={styles.label}>Pickup address</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Where you bought it"
+              placeholderTextColor={colors.muted}
+              value={pickupAddress}
+              onChangeText={setPickupAddress}
+            />
+            <View style={styles.calcRow}>
+              <Button
+                title={calculating ? 'Calculating...' : 'Calculate round-trip miles'}
+                onPress={calculateDistance}
+                disabled={calculating}
+              />
+            </View>
             <Text style={styles.label}>Distance driven (miles, optional)</Text>
             <TextInput
               style={styles.input}
@@ -310,6 +365,7 @@ const createStyles = (colors) =>
     meta: { color: colors.muted, fontSize: 14 },
     notes: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 2 },
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
+    calcRow: { marginBottom: 10 },
     message: { color: colors.muted, marginTop: 20, textAlign: 'center' },
     empty: { textAlign: 'center', marginTop: 24, marginHorizontal: 24, color: colors.muted },
     fab: {

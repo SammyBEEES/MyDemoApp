@@ -122,6 +122,8 @@ ensureColumn('items', 'condition', "TEXT DEFAULT 'New'");
 ensureColumn('items', 'listingStatus', "TEXT DEFAULT 'not_listed'");
 ensureColumn('items', 'photoUris', 'TEXT');
 ensureColumn('items', 'specifics', 'TEXT');
+ensureColumn('purchases', 'pickupAddress', 'TEXT');
+ensureColumn('purchases', 'startAddress', 'TEXT');
 ensureColumn('items', 'facebookListed', 'INTEGER DEFAULT 0');
 ensureColumn('items', 'facebookListedAt', 'INTEGER');
 ensureColumn('items', 'listedPrice', 'REAL');
@@ -343,6 +345,58 @@ export const createInventoryRouter = () => {
   });
 
   // ---- Boxes ----
+
+  // ---- Mileage ----
+  // Geocodes two addresses (OpenStreetMap) and returns the driving distance
+  // (OSRM). Sequential geocoding respects Nominatim's one-request-per-second rule.
+  router.get('/geo/route', async (req, res) => {
+    const from = String(req.query.from || '').trim();
+    const to = String(req.query.to || '').trim();
+    const roundTrip = req.query.roundtrip === 'true';
+    if (!from || !to) return res.status(400).json({ error: 'from and to are required' });
+
+    const geocode = async (query) => {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+        { headers: { 'User-Agent': 'inventory-app/1.0 (personal use)' } }
+      );
+      if (!response.ok) return null;
+      const data = await response.json();
+      const hit = Array.isArray(data) ? data[0] : null;
+      return hit ? { lat: Number(hit.lat), lon: Number(hit.lon), label: hit.display_name } : null;
+    };
+
+    try {
+      const origin = await geocode(from);
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const destination = await geocode(to);
+
+      if (!origin || !destination) {
+        return res.status(404).json({ error: 'Could not find one of the addresses' });
+      }
+
+      const response = await fetch(
+        `https://router.project-osrm.org/route/v1/driving/` +
+          `${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false`
+      );
+      const data = await response.json();
+      if (data.code !== 'Ok' || !Array.isArray(data.routes) || data.routes.length === 0) {
+        return res.status(502).json({ error: 'No driving route found' });
+      }
+
+      const miles = data.routes[0].distance / 1609.34;
+      const round1 = (value) => Math.round(value * 10) / 10;
+      res.json({
+        oneWay: round1(miles),
+        roundTrip: round1(miles * 2),
+        miles: round1(roundTrip ? miles * 2 : miles),
+        from: origin.label,
+        to: destination.label,
+      });
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  });
 
   // ---- Facebook Marketplace photo board ----
   // A plain HTML page (best on the PC browser) grouping each in-stock item's
@@ -905,8 +959,8 @@ export const createInventoryRouter = () => {
     db.prepare(
       `INSERT OR IGNORE INTO purchases
        (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
-        createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        pickupAddress, startAddress, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       body.name || '',
@@ -917,6 +971,8 @@ export const createInventoryRouter = () => {
       body.supplier || null,
       body.notes || null,
       serializePhotos(photos),
+      body.pickupAddress || null,
+      body.startAddress || null,
       timestamp,
       timestamp
     );
@@ -933,6 +989,8 @@ export const createInventoryRouter = () => {
     'supplier',
     'notes',
     'photoUris',
+    'pickupAddress',
+    'startAddress',
   ];
 
   router.patch('/purchases/:id', (req, res) => {

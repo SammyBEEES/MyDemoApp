@@ -167,6 +167,11 @@ export const moveAllItemsFromBox = async (fromBoxId, toBoxId) => {
   });
 };
 
+export const calculateMileage = async (from, to) =>
+  apiRequest(
+    `${INVENTORY}/geo/route?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&roundtrip=true`
+  );
+
 export const setItemsFacebookListed = async (ids, listed) =>
   apiRequest(`${INVENTORY}/items/facebook-listed`, {
     method: 'POST',
