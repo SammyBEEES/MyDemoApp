@@ -365,118 +365,6 @@ export const createInventoryRouter = () => {
     }
   });
 
-  // Minimal ZIP writer (store, no compression): images are already compressed,
-  // and this avoids adding a dependency for "download all photos".
-  const crcTable = (() => {
-    const table = new Uint32Array(256);
-    for (let n = 0; n < 256; n += 1) {
-      let c = n;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      table[n] = c >>> 0;
-    }
-    return table;
-  })();
-
-  const crc32 = (buffer) => {
-    let c = 0xffffffff;
-    for (let i = 0; i < buffer.length; i += 1) c = crcTable[(c ^ buffer[i]) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-
-  const buildZip = (files) => {
-    const chunks = [];
-    const central = [];
-    let offset = 0;
-
-    for (const file of files) {
-      const name = Buffer.from(file.name, 'utf8');
-      const data = file.data;
-      const crc = crc32(data);
-
-      const local = Buffer.alloc(30);
-      local.writeUInt32LE(0x04034b50, 0);
-      local.writeUInt16LE(20, 4);
-      local.writeUInt16LE(0, 6);
-      local.writeUInt16LE(0, 8);
-      local.writeUInt16LE(0, 10);
-      local.writeUInt16LE(0, 12);
-      local.writeUInt32LE(crc, 14);
-      local.writeUInt32LE(data.length, 18);
-      local.writeUInt32LE(data.length, 22);
-      local.writeUInt16LE(name.length, 26);
-      local.writeUInt16LE(0, 28);
-      chunks.push(local, name, data);
-
-      const cd = Buffer.alloc(46);
-      cd.writeUInt32LE(0x02014b50, 0);
-      cd.writeUInt16LE(20, 4);
-      cd.writeUInt16LE(20, 6);
-      cd.writeUInt16LE(0, 8);
-      cd.writeUInt16LE(0, 10);
-      cd.writeUInt16LE(0, 12);
-      cd.writeUInt16LE(0, 14);
-      cd.writeUInt32LE(crc, 16);
-      cd.writeUInt32LE(data.length, 20);
-      cd.writeUInt32LE(data.length, 24);
-      cd.writeUInt16LE(name.length, 28);
-      cd.writeUInt16LE(0, 30);
-      cd.writeUInt16LE(0, 32);
-      cd.writeUInt16LE(0, 34);
-      cd.writeUInt16LE(0, 36);
-      cd.writeUInt32LE(0, 38);
-      cd.writeUInt32LE(offset, 42);
-      central.push(cd, name);
-
-      offset += local.length + name.length + data.length;
-    }
-
-    const centralBuffer = Buffer.concat(central);
-    const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50, 0);
-    end.writeUInt16LE(0, 4);
-    end.writeUInt16LE(0, 6);
-    end.writeUInt16LE(files.length, 8);
-    end.writeUInt16LE(files.length, 10);
-    end.writeUInt32LE(centralBuffer.length, 12);
-    end.writeUInt32LE(offset, 16);
-    end.writeUInt16LE(0, 20);
-
-    return Buffer.concat([...chunks, centralBuffer, end]);
-  };
-
-  router.get('/marketplace/photos/:id.zip', async (req, res) => {
-    const row = db.prepare('SELECT name, imageUri, photoUris FROM items WHERE id = ?').get(req.params.id);
-    if (!row) return res.status(404).send('Item not found');
-
-    const photos = [...new Set([...parsePhotoList(row.photoUris), row.imageUri].filter(Boolean))];
-    const files = [];
-    for (let index = 0; index < photos.length; index += 1) {
-      const uri = photos[index];
-      try {
-        let buffer = null;
-        if (/^https?:\/\//i.test(uri)) {
-          const response = await fetch(uri);
-          if (response.ok) buffer = Buffer.from(await response.arrayBuffer());
-        } else {
-          const filePath = path.join(UPLOAD_DIR, path.basename(uri));
-          if (fs.existsSync(filePath)) buffer = fs.readFileSync(filePath);
-        }
-        if (buffer) {
-          const extension = (uri.split('?')[0].match(/\.[a-z0-9]+$/i) || ['.jpg'])[0].toLowerCase();
-          files.push({ name: `${String(index + 1).padStart(2, '0')}${extension}`, data: buffer });
-        }
-      } catch {
-        // skip a photo that cannot be fetched
-      }
-    }
-
-    if (files.length === 0) return res.status(404).send('No photos for this item');
-    const safeName = String(row.name || 'item').replace(/[^a-z0-9]+/gi, '-').slice(0, 40);
-    res.set('Content-Type', 'application/zip');
-    res.set('Content-Disposition', `attachment; filename="${safeName || 'item'}.zip"`);
-    res.send(buildZip(files));
-  });
-
   router.get('/marketplace/photos', (req, res) => {
     const rows = db
       .prepare(
@@ -511,9 +399,8 @@ export const createInventoryRouter = () => {
           <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
           <div class="thumbs">${images}</div>
           <div class="links">
-            <a class="zip" href="/api/inventory/marketplace/photos/${encodeURIComponent(row.id)}.zip">Download all photos (.zip)</a>
-            ${row.ebayItemId ? `<a class="zip" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
-            <a class="zip" target="_blank" rel="noopener" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(String(row.name || '').slice(0, 80))}&amp;LH_Sold=1&amp;LH_Complete=1&amp;_ipg=60">Sold comps</a>
+            <a class="comps" target="_blank" rel="noopener" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(String(row.name || '').slice(0, 80))}&amp;LH_Sold=1&amp;LH_Complete=1&amp;_ipg=60&amp;_sop=13">Sold comps</a>
+            ${row.ebayItemId ? `<a class="secondary" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
           </div>
         </section>`;
       })
@@ -531,9 +418,14 @@ export const createInventoryRouter = () => {
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
-  .links { margin-top: 10px; display: flex; gap: 14px; }
-  .zip { display: inline-block; font-size: 12px; color: #1877F2; text-decoration: none; font-weight: 600; }
-  .zip:hover { text-decoration: underline; }
+  .links { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
+  .comps {
+    display: inline-block; font-size: 15px; font-weight: 700; color: #fff;
+    background: #1877F2; padding: 9px 16px; border-radius: 8px; text-decoration: none;
+  }
+  .comps:hover { background: #0f5fca; }
+  .secondary { font-size: 13px; color: #1877F2; text-decoration: none; font-weight: 600; }
+  .secondary:hover { text-decoration: underline; }
 </style></head>
 <body>
   <h1>Marketplace photo board</h1>

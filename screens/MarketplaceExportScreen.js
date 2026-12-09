@@ -338,7 +338,13 @@ const createStyles = (colors) =>
     info: { flex: 1 },
     name: { color: colors.text, fontWeight: '600' },
     meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
-    comps: { marginLeft: 8, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
-    compsText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+    comps: {
+      marginLeft: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+    },
+    compsText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
     message: { color: colors.muted, textAlign: 'center', marginTop: 20 },
   });
