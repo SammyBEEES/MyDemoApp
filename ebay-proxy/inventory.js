@@ -395,12 +395,14 @@ export const createInventoryRouter = () => {
           })
           .join('');
         return `<section class="card">
-          <h2><span class="pos">#${index + 1}</span> ${esc(row.name)}</h2>
-          <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
           <div class="thumbs">${images}</div>
-          <div class="links">
-            <a class="comps" target="_blank" rel="noopener" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(String(row.name || '').slice(0, 80))}&amp;LH_Sold=1&amp;LH_Complete=1&amp;_ipg=60&amp;_sop=13">Sold comps</a>
-            ${row.ebayItemId ? `<a class="secondary" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
+          <div class="details">
+            <h2><span class="pos">#${index + 1}</span> ${esc(row.name)}</h2>
+            <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
+            <div class="links">
+              <a class="comps" target="_blank" rel="noopener" href="https://www.ebay.com/sch/i.html?_nkw=${encodeURIComponent(String(row.name || '').slice(0, 80))}&amp;LH_Sold=1&amp;LH_Complete=1&amp;_ipg=60&amp;_sop=13">Sold comps</a>
+              ${row.ebayItemId ? `<a class="secondary" target="_blank" rel="noopener" href="https://www.ebay.com/itm/${encodeURIComponent(row.ebayItemId)}">eBay listing</a>` : ''}
+            </div>
           </div>
         </section>`;
       })
@@ -414,10 +416,11 @@ export const createInventoryRouter = () => {
   body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f6f7f9; color: #111; }
   h1 { font-size: 20px; margin: 0 0 4px; }
   .hint { color: #555; margin: 0 0 20px; }
-  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-bottom: 14px; display: flex; gap: 16px; align-items: flex-start; }
+  .details { flex: 1; min-width: 0; }
   .card h2 { font-size: 15px; margin: 0 0 4px; }
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
-  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; width: 320px; flex: 0 0 320px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
   .pos { display: inline-block; min-width: 26px; color: #888; font-weight: 700; }
   .links { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
