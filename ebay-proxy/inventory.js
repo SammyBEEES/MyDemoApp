@@ -663,6 +663,7 @@ export const createInventoryRouter = () => {
     if (include === 'all') {
       allowed.add('unclassified');
       allowed.add('none');
+      allowed.add('no_reply');
     }
 
     const remaining = list.filter(
@@ -674,6 +675,9 @@ export const createInventoryRouter = () => {
     ).length;
     const noneCount = list.filter(
       (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'none'
+    ).length;
+    const noReplyCount = list.filter(
+      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'no_reply'
     ).length;
     const salesCount = list.filter(
       (entry) => !entry.decision && entry.role === 'sale'
@@ -755,6 +759,7 @@ export const createInventoryRouter = () => {
       <a href="?include=maybe">+ maybe (${maybeCount})</a>
       <a href="?include=all">+ unclassified (${unclassifiedCount})</a>
       <a href="?include=all">+ no signals (${noneCount})</a>
+      <a href="?include=all">+ no reply (${noReplyCount})</a>
       <a href="?include=sales">sales you made (${salesCount})</a>
     </div>
     <p class="legend">

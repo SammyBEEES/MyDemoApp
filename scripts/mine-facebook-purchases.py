@@ -154,7 +154,14 @@ def parse_thread(path):
     else:
         confidence = None
 
-    if confidence is None:
+    other_replies = [
+        m for m in messages if not m["sender"].lower().startswith("samuel")
+    ]
+    if confidence is None and not other_replies and not address_tmp:
+        # Nobody ever replied: an unanswered enquiry cannot be a deal.
+        confidence = "no_reply"
+        role = "unknown"
+    elif confidence is None:
         # No sold notice: keep it, flagged, so nothing is silently dropped.
         quick_money = MONEY.findall(" ".join(m["body"] for m in messages))
         # Never drop a thread: zero-signal ones are kept as "none" so the
@@ -166,7 +173,7 @@ def parse_thread(path):
         role = "unknown"
     if confidence == "sale":
         role = "sale"
-    elif confidence in ("unclassified", "none"):
+    elif confidence in ("unclassified", "none", "no_reply"):
         role = "unknown"
     else:
         role = "purchase"
