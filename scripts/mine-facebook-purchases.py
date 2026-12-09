@@ -155,8 +155,14 @@ def parse_thread(path):
         confidence = None
 
     if confidence is None:
-        return None
-    role = "sale" if confidence == "sale" else "purchase"
+        # No sold notice: keep it, flagged, so nothing is silently dropped.
+        quick_money = MONEY.findall(" ".join(m["body"] for m in messages))
+        if buyer_hits > 0 or address_tmp or quick_money:
+            confidence = "unclassified"
+            role = "unknown"
+        else:
+            return None
+    role = "sale" if confidence == "sale" else ("unknown" if confidence == "unclassified" else "purchase")
 
     def parsed_time(value):
         try:
@@ -191,6 +197,7 @@ def parse_thread(path):
     if title_price:
         prices.append(int(title_price.group(1)))
     prices = [p for p in prices if 5 <= p <= 5000]
+    prices_present = bool(prices)
 
     address = address_tmp
 
@@ -205,6 +212,12 @@ def parse_thread(path):
         "address": address,
         "confidence": confidence,
         "messages": message_count,
+        "signals": {
+            "sold_notice": role in ("purchase", "sale"),
+            "buyer_hints": buyer_hits,
+            "address": bool(address_tmp),
+            "price": bool(prices),
+        },
         "score": (
             (1 if prices else 0) * 2
             + (3 if address else 0)
@@ -249,6 +262,7 @@ def main():
         "score",
         "pickup_signals",
         "messages",
+        "signals",
         "snippet",
         "thread",
     ]

@@ -633,16 +633,17 @@ export const createInventoryRouter = () => {
 
   router.get('/facebook/review', (req, res) => {
     const list = readCandidates();
-    const includeMaybe = req.query.include === 'maybe';
-    const maybeCount = list.filter(
-      (entry) => !entry.decision && entry.role !== 'sale' && entry.confidence === 'maybe'
+    const include = String(req.query.include || '');
+    const allowed = new Set(['purchase', 'likely']);
+    if (include === 'maybe' || include === 'all') allowed.add('maybe');
+    if (include === 'all') allowed.add('unclassified');
+
+    const remaining = list.filter((entry) => !entry.decision && entry.role !== 'sale');
+    const maybeCount = remaining.filter((entry) => entry.confidence === 'maybe').length;
+    const unclassifiedCount = remaining.filter(
+      (entry) => entry.confidence === 'unclassified'
     ).length;
-    const pending = list.filter(
-      (entry) =>
-        !entry.decision &&
-        entry.role !== 'sale' &&
-        (includeMaybe || entry.confidence !== 'maybe')
-    );
+    const pending = remaining.filter((entry) => allowed.has(entry.confidence));
     const kept = list.filter(
       (entry) => entry.decision === 'keep' && !entry.imported && entry.role !== 'sale'
     );
@@ -663,6 +664,11 @@ export const createInventoryRouter = () => {
           <span class="flag">${esc(entry.confidence || '')} · ${entry.messages || 0} msgs · ${entry.price ? 'price found' : 'no price'}</span></div>
         <h2>${esc(entry.item || 'Untitled listing')}</h2>
         <p class="snippet">${esc(entry.snippet || '')}</p>
+        <p class="why">why: ${esc(entry.confidence || '')} · ${
+          entry.signals?.sold_notice ? 'sold notice, ' : ''
+        }${entry.signals?.buyer_hints || 0} buyer signal(s), ${
+          entry.signals?.address ? 'address, ' : ''
+        }${entry.signals?.price ? 'price, ' : ''}${entry.messages || 0} messages</p>
         <div class="fields">
           <label>Price <input class="price" type="text" inputmode="decimal" value="${esc(entry.price || '')}"></label>
           <label>Address <input class="address" type="text" value="${esc(entry.address || '')}"></label>
@@ -683,7 +689,7 @@ export const createInventoryRouter = () => {
   body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f6f7f9; color: #111; }
   h1 { font-size: 20px; margin: 0 0 6px; }
   .bar { position: sticky; top: 0; background: #f6f7f9; padding: 10px 0 16px; z-index: 2; }
-  .counts { color: #555; font-size: 13px; margin-bottom: 10px; }
+  .counts { color: #555; font-size: 13px; margin-bottom: 8px; display: flex; gap: 12px; flex-wrap: wrap; }
   .import { background: #2e7d32; color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; }
   .import:disabled { background: #bbb; cursor: default; }
   .card { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
@@ -691,7 +697,9 @@ export const createInventoryRouter = () => {
   .idx { font-weight: 700; }
   .flag { margin-left: auto; color: ${'#888'}; }
   .card h2 { font-size: 15px; margin: 0 0 6px; }
-  .snippet { color: #444; font-size: 13px; margin: 0 0 10px; }
+  .snippet { color: #444; font-size: 13px; margin: 0 0 6px; }
+  .why { color: #777; font-size: 11px; margin: 0 0 10px; }
+  .legend { color: #555; font-size: 12px; line-height: 17px; margin: 0 0 14px; max-width: 760px; }
   .fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .fields label { font-size: 12px; color: #555; display: flex; flex-direction: column; gap: 4px; }
   .fields input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; min-width: 160px; }
@@ -703,13 +711,17 @@ export const createInventoryRouter = () => {
 <body>
   <h1>Facebook purchases review</h1>
   <div class="bar">
-    <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import${
-      !includeMaybe && maybeCount
-        ? ` · <a href="?include=maybe">show ${maybeCount} low-confidence</a>`
-        : includeMaybe
-          ? ' · <a href="/api/inventory/facebook/review">hide low-confidence</a>'
-          : ''
-    }</div>
+    <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import ·
+      <a href="/api/inventory/facebook/review">strong + likely</a>
+      <a href="?include=maybe">+ maybe (${maybeCount})</a>
+      <a href="?include=all">+ no sold notice (${unclassifiedCount})</a>
+    </div>
+    <p class="legend">
+      A "sold" notice only means the seller marked it sold — possibly to someone else.
+      "purchase" = address sent or 2+ pickup signals from you; "likely" = one pickup
+      signal or a long thread (8+ messages) with a sold notice; "maybe" = sold notice
+      only; "unclassified" = no sold notice but some signals.
+    </p>
     <button class="import" id="import" type="button" ${kept.length ? '' : 'disabled'}>
       Import ${kept.length} kept purchase(s)
     </button>
