@@ -334,6 +334,84 @@ export const createInventoryRouter = () => {
 
   // ---- Boxes ----
 
+  // ---- Facebook Marketplace photo board ----
+  // A plain HTML page (best on the PC browser) grouping each in-stock item's
+  // photos so they can be dragged straight into Facebook's uploader.
+  router.get('/marketplace/image', async (req, res) => {
+    const target = String(req.query.url || '');
+    if (!/^https:\/\/i\.ebayimg\.com\//i.test(target)) {
+      return res.status(400).send('Unsupported image host');
+    }
+    try {
+      const response = await fetch(target);
+      if (!response.ok) return res.status(response.status).send('Image fetch failed');
+      const type = response.headers.get('content-type') || 'image/jpeg';
+      res.set('Content-Type', type);
+      res.set('Cache-Control', 'public, max-age=86400');
+      const buffer = Buffer.from(await response.arrayBuffer());
+      res.send(buffer);
+    } catch (error) {
+      res.status(500).send(error.message);
+    }
+  });
+
+  router.get('/marketplace/photos', (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT name, condition, imageUri, photoUris, ebayItemId, listedPrice
+         FROM items
+         WHERE COALESCE(status, 'in_stock') != 'sold'
+         ORDER BY updatedAt DESC`
+      )
+      .all();
+
+    const esc = (value) =>
+      String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const cards = rows
+      .map((row) => {
+        const photos = [...new Set([...(parsePhotoList(row.photoUris)), row.imageUri].filter(Boolean))];
+        if (photos.length === 0) return '';
+        const images = photos
+          .map((uri) => {
+            const src = /^https?:\/\//i.test(uri)
+              ? `/api/inventory/marketplace/image?url=${encodeURIComponent(uri)}`
+              : uri;
+            return `<img src="${esc(src)}" draggable="true" loading="lazy" alt="" />`;
+          })
+          .join('');
+        return `<section class="card">
+          <h2>${esc(row.name)}</h2>
+          <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
+          <div class="thumbs">${images}</div>
+        </section>`;
+      })
+      .join('');
+
+    res.type('html').send(`<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketplace photo board</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f6f7f9; color: #111; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .hint { color: #555; margin: 0 0 20px; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
+</style></head>
+<body>
+  <h1>Marketplace photo board</h1>
+  <p class="hint">${rows.length} item(s). Drag a photo straight into the Facebook uploader, or right-click to save.</p>
+  ${cards || '<p>No in-stock items with photos.</p>'}
+</body></html>`);
+  });
+
   router.get('/boxes', (req, res) => {
     res.json(db.prepare('SELECT * FROM boxes ORDER BY createdAt DESC').all());
   });

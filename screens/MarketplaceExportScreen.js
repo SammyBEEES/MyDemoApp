@@ -1,0 +1,225 @@
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  Platform,
+  Linking,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as XLSX from 'xlsx';
+import { initDB } from '../db/init';
+import { getAllItems } from '../services/inventoryRepo';
+import { Alert } from '../services/alert';
+import { useTheme } from '../theme/ThemeProvider';
+
+const MAX_ROWS = 50;
+const CONDITION_MAP = {
+  New: 'New',
+  Used: 'Used - Good',
+  'For parts': 'Used - Fair',
+};
+
+export default function MarketplaceExportScreen({ navigation }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const [items, setItems] = useState([]);
+  const [selected, setSelected] = useState({});
+  const [price, setPrice] = useState('1');
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      await initDB();
+      const data = await getAllItems();
+      setItems(data || []);
+    } catch (e) {
+      console.log(e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const selectedIds = Object.keys(selected).filter((id) => selected[id]);
+  const toggle = (id) => {
+    setSelected((current) => {
+      if (!current[id] && selectedIds.length >= MAX_ROWS) {
+        Alert.alert('Limit reached', `Facebook accepts up to ${MAX_ROWS} listings per file.`);
+        return current;
+      }
+      return { ...current, [id]: !current[id] };
+    });
+  };
+
+  const conditionFor = (item) => CONDITION_MAP[item.condition] || 'Used - Good';
+
+  const descriptionFor = (item) => {
+    const parts = [];
+    if (item.condition) parts.push(`Condition: ${item.condition}`);
+    if (item.description) parts.push(item.description);
+    const setNumber = item.specifics?.['Set Number'];
+    if (setNumber) parts.push(`Set #${setNumber}`);
+    return parts.join('\n');
+  };
+
+  const exportFile = () => {
+    if (Platform.OS !== 'web') {
+      Alert.alert(
+        'Use the browser',
+        'Open the app in your computer browser to download the spreadsheet.'
+      );
+      return;
+    }
+    const chosen = items.filter((item) => selected[item.id]);
+    if (chosen.length === 0) {
+      Alert.alert('Nothing selected', 'Pick at least one item.');
+      return;
+    }
+    const unitPrice = Math.max(1, Math.round(Number(price) || 1));
+
+    const rows = chosen.map((item) => [
+      String(item.name || '').slice(0, 150),
+      unitPrice,
+      conditionFor(item),
+      descriptionFor(item).slice(0, 5000),
+      '',
+    ]);
+
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['TITLE', 'PRICE', 'CONDITION', 'DESCRIPTION', 'CATEGORY'],
+      ...rows,
+    ]);
+    sheet['!cols'] = [{ wch: 60 }, { wch: 10 }, { wch: 18 }, { wch: 70 }, { wch: 30 }];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Bulk Upload Template');
+    XLSX.writeFile(book, `marketplace-upload-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    Alert.alert('Downloaded', `${rows.length} listing(s) exported. Upload it on Facebook, then add photos from the photo board.`);
+  };
+
+  const openBoard = () => {
+    if (Platform.OS !== 'web') {
+      Alert.alert('Use the browser', 'The photo board works best on your computer.');
+      return;
+    }
+    const url = `${window.location.origin}/api/inventory/marketplace/photos`;
+    Linking.openURL(url);
+  };
+
+  const renderItem = ({ item }) => {
+    const isSelected = Boolean(selected[item.id]);
+    return (
+      <TouchableOpacity style={styles.row} activeOpacity={0.75} onPress={() => toggle(item.id)}>
+        <View style={[styles.checkbox, isSelected && styles.checkboxActive]}>
+          {isSelected ? <Text style={styles.check}>✓</Text> : null}
+        </View>
+        <View style={styles.info}>
+          <Text style={styles.name} numberOfLines={2}>
+            {item.name}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {conditionFor(item)}
+            {item.listedPrice ? ` · listed $${item.listedPrice}` : ''}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <Text style={styles.label}>Placeholder price (edit in the spreadsheet later)</Text>
+        <TextInput
+          style={styles.input}
+          value={price}
+          onChangeText={setPrice}
+          keyboardType="numeric"
+          placeholder="1"
+          placeholderTextColor={colors.muted}
+        />
+        <Text style={styles.count}>
+          {selectedIds.length} / {MAX_ROWS} selected
+        </Text>
+        <TouchableOpacity style={styles.primary} onPress={exportFile} activeOpacity={0.8}>
+          <Text style={styles.primaryText}>Download .xlsx</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.secondary} onPress={openBoard} activeOpacity={0.8}>
+          <Text style={styles.secondaryText}>Open photo board</Text>
+        </TouchableOpacity>
+      </View>
+      {loading ? <Text style={styles.message}>Loading...</Text> : null}
+      <FlatList
+        data={items}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      />
+    </View>
+  );
+}
+
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: colors.background },
+    header: { padding: 16, gap: 8 },
+    label: { color: colors.muted, fontSize: 13 },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      borderRadius: 8,
+    },
+    count: { color: colors.muted, fontSize: 13 },
+    primary: {
+      backgroundColor: colors.primary,
+      paddingVertical: 12,
+      borderRadius: 10,
+      alignItems: 'center',
+    },
+    primaryText: { color: '#fff', fontWeight: '700' },
+    secondary: {
+      paddingVertical: 12,
+      borderRadius: 10,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    secondaryText: { color: colors.text, fontWeight: '600' },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    checkbox: {
+      width: 24,
+      height: 24,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 12,
+    },
+    checkboxActive: { borderColor: colors.primary, backgroundColor: colors.primary },
+    check: { color: '#fff', fontWeight: '700' },
+    info: { flex: 1 },
+    name: { color: colors.text, fontWeight: '600' },
+    meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+    message: { color: colors.muted, textAlign: 'center', marginTop: 20 },
+  });

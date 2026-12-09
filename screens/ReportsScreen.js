@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, FlatList, StyleSheet, RefreshControl } from 'react-native';
+import { View, Text, FlatList, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
@@ -19,7 +19,7 @@ const saleNet = (sale) =>
 
 const saleProfit = (sale) => saleNet(sale) - (Number(sale.costBasis) || 0);
 
-export default function ReportsScreen() {
+export default function ReportsScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -170,6 +170,14 @@ export default function ReportsScreen() {
             )}
           </View>
 
+          <TouchableOpacity
+            style={styles.exportButton}
+            onPress={() => navigation.navigate('MarketplaceExport')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.exportText}>Facebook bulk upload (.xlsx)</Text>
+          </TouchableOpacity>
+
           <Text style={styles.sectionTitle}>Sales history</Text>
           {sales.length === 0 ? (
             <Text style={styles.empty}>No sales recorded yet.</Text>
@@ -225,4 +233,14 @@ const createStyles = (colors) =>
     saleProfit: { color: '#2e7d32', fontWeight: '700', fontSize: 13, marginTop: 2 },
     loss: { color: '#b00020' },
     footer: { color: colors.muted, fontSize: 12, textAlign: 'center', marginTop: 16, marginHorizontal: 24 },
+    exportButton: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      padding: 14,
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    exportText: { color: colors.text, fontWeight: '600' },
   });
