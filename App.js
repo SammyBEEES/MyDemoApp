@@ -22,6 +22,7 @@ import SettingsScreen from './screens/SettingsScreen';
 import SearchScreen from './screens/SearchScreen';
 import ReportsScreen from './screens/ReportsScreen';
 import ListEbayScreen from './screens/ListEbayScreen';
+import MarketplaceScreen from './screens/MarketplaceScreen';
 import ServerSetupScreen from './screens/ServerSetupScreen';
 import { ServerProvider, useServer } from './contexts/ServerContext';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -169,6 +170,7 @@ function AppNavigator() {
         <Stack.Screen name="LinkEbay" component={LinkEbayScreen} options={{ title: 'Link to eBay' }} />
         <Stack.Screen name="Search" component={SearchScreen} options={{ title: 'Search Inventory' }} />
         <Stack.Screen name="ListEbay" component={ListEbayScreen} options={{ title: 'List on eBay' }} />
+        <Stack.Screen name="Marketplace" component={MarketplaceScreen} options={{ title: 'Marketplace post' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -209,6 +209,10 @@ export default function ItemDetailScreen({ route, navigation }) {
 
       <View style={styles.actions}>
         <Button title="List on eBay" onPress={() => navigation.navigate('ListEbay', { item })} />
+        <Button
+          title="Facebook Marketplace post"
+          onPress={() => navigation.navigate('Marketplace', { item })}
+        />
         <Button title="Link to eBay Listing" onPress={() => navigation.navigate('LinkEbay', { item })} />
         <Button title="Mark as Sold" color="#2e7d32" onPress={openSale} />
         <Button title="Back" onPress={() => navigation.goBack()} />
