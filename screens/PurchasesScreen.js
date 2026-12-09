@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchases, calculateMileage } from '../services/inventoryRepo';
-import { loadStartAddresses } from '../services/startAddresses';
+import { loadStartAddresses, loadHomeAddress } from '../services/startAddresses';
 import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
 import { saveNewPurchase } from '../services/capture';
@@ -33,6 +33,8 @@ export default function PurchasesScreen({ navigation }) {
   const [startAddress, setStartAddress] = useState('');
   const [calculating, setCalculating] = useState(false);
   const [startAddresses, setStartAddresses] = useState([]);
+  const [homeAddress, setHomeAddress] = useState('');
+  const [endAtHome, setEndAtHome] = useState(true);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -58,6 +60,7 @@ export default function PurchasesScreen({ navigation }) {
           setStartAddress((current) => current || list[0] || '');
         })
         .catch(() => {});
+      loadHomeAddress().then(setHomeAddress).catch(() => {});
     }, [load])
   );
 
@@ -90,10 +93,23 @@ export default function PurchasesScreen({ navigation }) {
     }
     setCalculating(true);
     try {
-      const result = await calculateMileage(startAddress.trim(), pickupAddress.trim());
+      const start = startAddress.trim();
+      const useHome =
+        endAtHome && homeAddress.trim() && start.toLowerCase() !== homeAddress.trim().toLowerCase();
+      const result = useHome
+        ? await calculateMileage(start, pickupAddress.trim(), {
+            end: homeAddress.trim(),
+            subtract: true,
+          })
+        : await calculateMileage(start, pickupAddress.trim());
       setDistance(String(result.miles ?? ''));
-      await AsyncStorage.setItem('inventory.startAddress', startAddress.trim());
-      Alert.alert('Miles calculated', `${result.miles} mi round trip`);
+      await AsyncStorage.setItem('inventory.startAddress', start);
+      Alert.alert(
+        'Miles calculated',
+        useHome
+          ? `${result.miles} mi (pickup + home, minus the ${result.subtracted} mi commute)`
+          : `${result.miles} mi round trip`
+      );
     } catch (error) {
       Alert.alert('Could not calculate', error.message || 'Check the addresses and try again.');
     } finally {
@@ -303,6 +319,18 @@ export default function PurchasesScreen({ navigation }) {
                 })}
               </View>
             ) : null}
+            {homeAddress && startAddress.trim() && startAddress.trim().toLowerCase() !== homeAddress.trim().toLowerCase() ? (
+              <TouchableOpacity
+                style={styles.checkRow}
+                onPress={() => setEndAtHome((value) => !value)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.checkbox, endAtHome && styles.checkboxOn]}>
+                  {endAtHome ? <Text style={styles.checkMark}>✓</Text> : null}
+                </View>
+                <Text style={styles.checkLabel}>End at home, minus the normal commute</Text>
+              </TouchableOpacity>
+            ) : null}
             <Text style={styles.label}>Pickup address</Text>
             <TextInput
               style={styles.input}
@@ -390,6 +418,19 @@ const createStyles = (colors) =>
     notes: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 2 },
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
     calcRow: { marginBottom: 10 },
+    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+    checkbox: {
+      width: 22,
+      height: 22,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+    checkMark: { color: '#fff', fontWeight: '700' },
+    checkLabel: { color: colors.text, flex: 1 },
     addressChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     addressChip: {
       paddingHorizontal: 12,

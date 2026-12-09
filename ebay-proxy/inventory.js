@@ -347,51 +347,76 @@ export const createInventoryRouter = () => {
   // ---- Boxes ----
 
   // ---- Mileage ----
-  // Geocodes two addresses (OpenStreetMap) and returns the driving distance
-  // (OSRM). Sequential geocoding respects Nominatim's one-request-per-second rule.
+  // Geocodes addresses (OpenStreetMap) and returns driving distance (OSRM).
+  // Supports a multi-leg trip ending elsewhere, minus a baseline commute:
+  //   from=A&to=B&end=C&subtract=true  ->  (A->B + B->C) - A->C
+  const geocodeAddress = async (query) => {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+      { headers: { 'User-Agent': 'inventory-app/1.0 (personal use)' } }
+    );
+    if (!response.ok) return null;
+    const data = await response.json();
+    const hit = Array.isArray(data) ? data[0] : null;
+    return hit ? { lat: Number(hit.lat), lon: Number(hit.lon), label: hit.display_name } : null;
+  };
+
+  const drivingMiles = async (points) => {
+    const path = points.map((point) => `${point.lon},${point.lat}`).join(';');
+    const response = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${path}?overview=false`
+    );
+    const data = await response.json();
+    if (data.code !== 'Ok' || !Array.isArray(data.routes) || data.routes.length === 0) {
+      throw new Error('No driving route found');
+    }
+    return data.routes[0].distance / 1609.34;
+  };
+
   router.get('/geo/route', async (req, res) => {
     const from = String(req.query.from || '').trim();
     const to = String(req.query.to || '').trim();
+    const end = String(req.query.end || '').trim();
     const roundTrip = req.query.roundtrip === 'true';
+    const subtract = req.query.subtract === 'true';
     if (!from || !to) return res.status(400).json({ error: 'from and to are required' });
 
-    const geocode = async (query) => {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
-        { headers: { 'User-Agent': 'inventory-app/1.0 (personal use)' } }
-      );
-      if (!response.ok) return null;
-      const data = await response.json();
-      const hit = Array.isArray(data) ? data[0] : null;
-      return hit ? { lat: Number(hit.lat), lon: Number(hit.lon), label: hit.display_name } : null;
-    };
-
     try {
-      const origin = await geocode(from);
+      // Sequential geocoding: Nominatim allows one request per second.
+      const origin = await geocodeAddress(from);
       await new Promise((resolve) => setTimeout(resolve, 1100));
-      const destination = await geocode(to);
+      const pickup = await geocodeAddress(to);
+      let finish = null;
+      if (end) {
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+        finish = await geocodeAddress(end);
+      }
 
-      if (!origin || !destination) {
+      if (!origin || !pickup || (end && !finish)) {
         return res.status(404).json({ error: 'Could not find one of the addresses' });
       }
 
-      const response = await fetch(
-        `https://router.project-osrm.org/route/v1/driving/` +
-          `${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=false`
-      );
-      const data = await response.json();
-      if (data.code !== 'Ok' || !Array.isArray(data.routes) || data.routes.length === 0) {
-        return res.status(502).json({ error: 'No driving route found' });
+      const outbound = await drivingMiles([origin, pickup]);
+      let miles = outbound;
+
+      if (finish) {
+        miles += await drivingMiles([pickup, finish]);
+        if (subtract) {
+          miles -= await drivingMiles([origin, finish]);
+        }
+      } else if (roundTrip) {
+        miles *= 2;
       }
 
-      const miles = data.routes[0].distance / 1609.34;
-      const round1 = (value) => Math.round(value * 10) / 10;
+      const round1 = (value) => Math.round(Math.max(0, value) * 10) / 10;
       res.json({
-        oneWay: round1(miles),
-        roundTrip: round1(miles * 2),
-        miles: round1(roundTrip ? miles * 2 : miles),
+        miles: round1(miles),
+        oneWay: round1(outbound),
+        roundTrip: round1(outbound * 2),
         from: origin.label,
-        to: destination.label,
+        to: pickup.label,
+        end: finish?.label || null,
+        subtracted: subtract && finish ? round1(await drivingMiles([origin, finish])) : 0,
       });
     } catch (error) {
       res.status(500).json({ error: error.message });

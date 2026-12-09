@@ -4,7 +4,7 @@ import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useServer } from '../contexts/ServerContext';
 import { testServerConnection } from '../services/inventoryApi';
-import { loadStartAddresses, addStartAddress, removeStartAddress } from '../services/startAddresses';
+import { loadStartAddresses, addStartAddress, removeStartAddress, loadHomeAddress, saveHomeAddress } from '../services/startAddresses';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -22,10 +22,12 @@ export default function SettingsScreen() {
   const [testing, setTesting] = useState(false);
   const [addresses, setAddresses] = useState([]);
   const [newAddress, setNewAddress] = useState('');
+  const [homeAddress, setHomeAddress] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       loadStartAddresses().then(setAddresses).catch(() => {});
+      loadHomeAddress().then(setHomeAddress).catch(() => {});
     }, [])
   );
 
@@ -102,6 +104,21 @@ export default function SettingsScreen() {
           />
           <Button title="Change Server" color="#b00020" onPress={changeServer} />
         </View>
+      </View>
+
+      <Text style={[styles.sectionTitle, styles.serverTitle]}>Home address</Text>
+      <View style={styles.serverCard}>
+        <TextInput
+          style={styles.addressInput}
+          placeholder="Used to subtract the commute"
+          placeholderTextColor={colors.muted}
+          value={homeAddress}
+          onChangeText={setHomeAddress}
+        />
+        <Button title="Save home address" onPress={() => saveHomeAddress(homeAddress)} />
+        <Text style={styles.addressHint}>
+          Trips that start at work can end here, and the normal commute is subtracted.
+        </Text>
       </View>
 
       <Text style={[styles.sectionTitle, styles.serverTitle]}>Mileage start addresses</Text>

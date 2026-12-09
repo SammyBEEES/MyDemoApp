@@ -167,10 +167,16 @@ export const moveAllItemsFromBox = async (fromBoxId, toBoxId) => {
   });
 };
 
-export const calculateMileage = async (from, to) =>
-  apiRequest(
-    `${INVENTORY}/geo/route?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&roundtrip=true`
-  );
+export const calculateMileage = async (from, to, options = {}) => {
+  const params = new URLSearchParams({ from, to });
+  if (options.end) {
+    params.set('end', options.end);
+    if (options.subtract) params.set('subtract', 'true');
+  } else {
+    params.set('roundtrip', options.roundTrip === false ? 'false' : 'true');
+  }
+  return apiRequest(`${INVENTORY}/geo/route?${params.toString()}`);
+};
 
 export const setItemsFacebookListed = async (ids, listed) =>
   apiRequest(`${INVENTORY}/items/facebook-listed`, {

@@ -33,3 +33,19 @@ export const removeStartAddress = async (address) => {
   const next = list.filter((entry) => entry !== address);
   return persist(next);
 };
+
+const HOME_KEY = 'inventory.homeAddress';
+
+export const loadHomeAddress = async () => {
+  try {
+    return (await AsyncStorage.getItem(HOME_KEY)) || '';
+  } catch {
+    return '';
+  }
+};
+
+export const saveHomeAddress = async (address) => {
+  const value = String(address || '').trim();
+  await AsyncStorage.setItem(HOME_KEY, value);
+  return value;
+};
