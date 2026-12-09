@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initDB } from '../db/init';
 import { getAllBoxes, getPurchases } from '../services/inventoryRepo';
-import { saveNewItem } from '../services/capture';
+import { saveNewItem, saveNewPurchase } from '../services/capture';
 import { lookupProduct, searchProducts } from '../services/barcodeLookup';
 import BarcodeScanner from '../components/BarcodeScanner';
 import PhotoPicker from '../components/PhotoPicker';
@@ -34,6 +34,7 @@ export default function AddItemScreen({ route, navigation }) {
   const [barcode, setBarcode] = useState('');
   const [photos, setPhotos] = useState([]);
   const [condition, setCondition] = useState('New');
+  const [paid, setPaid] = useState('');
   const [specifics, setSpecifics] = useState({});
   const [productSearchOpen, setProductSearchOpen] = useState(false);
   const [productQuery, setProductQuery] = useState('');
@@ -158,10 +159,34 @@ export default function AddItemScreen({ route, navigation }) {
     setSaving(true);
     try {
       await initDB();
+      const parsedPaid = paid.trim() ? parseFloat(paid) : null;
+      if (parsedPaid !== null && (!Number.isFinite(parsedPaid) || parsedPaid < 0)) {
+        Alert.alert('Invalid amount', 'Enter what you paid as a number.');
+        return;
+      }
+
+      // One-off buy: no purchase chosen but an amount entered, so create a
+      // matching purchase automatically (keeps cost basis and mileage intact).
+      let effectivePurchaseId = purchaseId || null;
+      if (parsedPaid !== null && parsedPaid > 0 && !effectivePurchaseId) {
+        const units = parseInt(quantity, 10) || 1;
+        const created = await saveNewPurchase(
+          {
+            name: name.trim(),
+            cost: parsedPaid,
+            quantity: units,
+            purchaseDate: Date.now(),
+            notes: 'Created automatically when adding a single item',
+          },
+          []
+        );
+        effectivePurchaseId = created?.id || null;
+      }
+
       const { queued } = await saveNewItem(
         {
           boxId: boxId || null,
-          purchaseId: purchaseId || null,
+          purchaseId: effectivePurchaseId,
           name: name.trim(),
           description: description.trim(),
           quantity: parseInt(quantity, 10) || 1,
@@ -201,6 +226,7 @@ export default function AddItemScreen({ route, navigation }) {
     setBarcode('');
     setPhotos([]);
     setCondition('New');
+    setPaid('');
     setSpecifics({});
     setLookupStatus('');
   };
@@ -264,6 +290,17 @@ export default function AddItemScreen({ route, navigation }) {
             value={quantity}
             onChangeText={setQuantity}
             keyboardType="numeric"
+          />
+        </View>
+        <View style={styles.categoryField}>
+          <Text style={styles.label}>Paid</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="$ (optional)"
+            placeholderTextColor={colors.muted}
+            value={paid}
+            onChangeText={setPaid}
+            keyboardType="decimal-pad"
           />
         </View>
         <View style={styles.categoryField}>
@@ -478,8 +515,8 @@ const createStyles = (colors) =>
       borderRadius: 8,
     },
     multiline: { minHeight: 80, textAlignVertical: 'top' },
-    inlineRow: { flexDirection: 'row', gap: 12 },
-    quantityField: { width: 110 },
+    inlineRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+    quantityField: { width: 90 },
     categoryField: { flex: 1 },
     picker: {
       flexDirection: 'row',
