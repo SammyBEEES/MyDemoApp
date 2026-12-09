@@ -371,7 +371,7 @@ export const createInventoryRouter = () => {
         `SELECT id, name, condition, imageUri, photoUris, ebayItemId, listedPrice
          FROM items
          WHERE COALESCE(status, 'in_stock') != 'sold'
-         ORDER BY createdAt ASC`
+         ORDER BY createdAt DESC`
       )
       .all();
 
@@ -383,7 +383,7 @@ export const createInventoryRouter = () => {
         .replace(/"/g, '&quot;');
 
     const cards = rows
-      .map((row) => {
+      .map((row, index) => {
         const photos = [...new Set([...(parsePhotoList(row.photoUris)), row.imageUri].filter(Boolean))];
         if (photos.length === 0) return '';
         const images = photos
@@ -395,7 +395,7 @@ export const createInventoryRouter = () => {
           })
           .join('');
         return `<section class="card">
-          <h2><span class="pos"></span> ${esc(row.name)}</h2>
+          <h2><span class="pos">#${index + 1}</span> ${esc(row.name)}</h2>
           <p class="meta">${esc(row.condition || '')}${row.listedPrice ? ` · $${esc(row.listedPrice)}` : ''}${row.ebayItemId ? ` · eBay ${esc(row.ebayItemId)}` : ''}</p>
           <div class="thumbs">${images}</div>
           <div class="links">
@@ -419,9 +419,6 @@ export const createInventoryRouter = () => {
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
-  .order { display: flex; gap: 8px; align-items: center; margin: 0 0 18px; font-size: 13px; }
-  .order button { padding: 8px 12px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-size: 13px; }
-  .order button.active { background: #1877F2; color: #fff; border-color: #1877F2; font-weight: 700; }
   .pos { display: inline-block; min-width: 26px; color: #888; font-weight: 700; }
   .links { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
   .comps {
@@ -435,36 +432,7 @@ export const createInventoryRouter = () => {
 <body>
   <h1>Marketplace photo board</h1>
   <p class="hint">${rows.length} item(s). Drag a photo straight into the Facebook uploader, or right-click to save.</p>
-  <div class="order">
-    <strong>Item order:</strong>
-    <button type="button" data-order="newest">Newest first (spreadsheet order)</button>
-    <button type="button" data-order="oldest" class="active">Oldest first (reverse)</button>
-  </div>
   <div id="list">${cards || '<p>No in-stock items with photos.</p>'}</div>
-  <script>
-    (function () {
-      var list = document.getElementById('list');
-      function renumber() {
-        var cards = document.querySelectorAll('.card');
-        for (var i = 0; i < cards.length; i += 1) {
-          var pos = cards[i].querySelector('.pos');
-          if (pos) pos.textContent = '#' + (i + 1);
-        }
-      }
-      var buttons = document.querySelectorAll('.order button');
-      for (var b = 0; b < buttons.length; b += 1) {
-        buttons[b].addEventListener('click', function () {
-          for (var j = 0; j < buttons.length; j += 1) buttons[j].classList.remove('active');
-          this.classList.add('active');
-          var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
-          if (this.getAttribute('data-order') === 'newest') cards.reverse();
-          cards.forEach(function (card) { list.appendChild(card); });
-          renumber();
-        });
-      }
-      renumber();
-    })();
-  </script>
 </body></html>`);
   });
 
