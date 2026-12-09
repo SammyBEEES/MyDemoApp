@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Button, ActivityIndicator, Modal } from 'react-native';
+import { View, Text, StyleSheet, Button, ActivityIndicator, Modal, Pressable } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
@@ -17,25 +17,23 @@ const BARCODE_TYPES = [
   'qr',
 ];
 
-export default function BarcodeScanner({ visible, onClose, onScanned }) {
+function ScannerModal({ onClose, onScanned }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
+  const [torch, setTorch] = useState(false);
+  const [zoom, setZoom] = useState(0);
   const lastScan = useRef({ data: null, at: 0 });
   const requestedPermission = useRef(false);
 
   useEffect(() => {
-    if (!visible) {
-      requestedPermission.current = false;
-      return;
-    }
     if (permission && !permission.granted && permission.canAskAgain && !requestedPermission.current) {
       requestedPermission.current = true;
       requestPermission();
     }
-  }, [visible, permission, requestPermission]);
+  }, [permission, requestPermission]);
 
   const handleScanned = ({ data }) => {
     if (scanned || !data) return;
@@ -45,8 +43,6 @@ export default function BarcodeScanner({ visible, onClose, onScanned }) {
     setScanned(true);
     if (onScanned) onScanned(data);
   };
-
-  if (!visible) return null;
 
   const renderContent = () => {
     if (!permission) {
@@ -76,6 +72,8 @@ export default function BarcodeScanner({ visible, onClose, onScanned }) {
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
+          enableTorch={torch}
+          zoom={zoom}
           barcodeScannerSettings={{ barcodeTypes: BARCODE_TYPES }}
           onBarcodeScanned={scanned ? undefined : handleScanned}
         />
@@ -84,13 +82,42 @@ export default function BarcodeScanner({ visible, onClose, onScanned }) {
           <Text style={styles.hint}>
             {scanned ? 'Barcode captured' : 'Point the camera at a barcode'}
           </Text>
+          <Text style={styles.hintSmall}>
+            Blurry or not locking? Step back and use the zoom buttons.
+          </Text>
+        </View>
+        <View style={[styles.controls, { paddingBottom: insets.bottom + 16 }]}>
+          <Pressable
+            style={[styles.control, torch && styles.controlActive]}
+            onPress={() => setTorch((value) => !value)}
+          >
+            <Text style={[styles.controlText, torch && styles.controlTextActive]}>
+              {torch ? 'Light on' : 'Light off'}
+            </Text>
+          </Pressable>
+          {[0, 0.15, 0.3, 0.45].map((level, index) => (
+            <Pressable
+              key={level}
+              style={[styles.control, Math.abs(zoom - level) < 0.01 && styles.controlActive]}
+              onPress={() => setZoom(level)}
+            >
+              <Text
+                style={[
+                  styles.controlText,
+                  Math.abs(zoom - level) < 0.01 && styles.controlTextActive,
+                ]}
+              >
+                {index === 0 ? '1x' : `${index + 1}x`}
+              </Text>
+            </Pressable>
+          ))}
         </View>
       </View>
     );
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="slide" onRequestClose={onClose}>
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <Text style={styles.title}>Scan Barcode</Text>
@@ -100,6 +127,12 @@ export default function BarcodeScanner({ visible, onClose, onScanned }) {
       </View>
     </Modal>
   );
+}
+
+// Mounted only while open, so scan/torch/zoom state starts fresh every time.
+export default function BarcodeScanner({ visible, ...rest }) {
+  if (!visible) return null;
+  return <ScannerModal {...rest} />;
 }
 
 const createStyles = (colors) =>
@@ -139,4 +172,27 @@ const createStyles = (colors) =>
       backgroundColor: 'rgba(255,255,255,0.08)',
     },
     hint: { color: '#fff', marginTop: 16, fontSize: 16, textAlign: 'center' },
+    hintSmall: { color: '#d8d8d8', marginTop: 6, fontSize: 13, textAlign: 'center', paddingHorizontal: 32 },
+    controls: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 10,
+      paddingTop: 12,
+      paddingHorizontal: 16,
+      backgroundColor: 'rgba(0,0,0,0.45)',
+    },
+    control: {
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.5)',
+    },
+    controlActive: { backgroundColor: 'rgba(255,255,255,0.9)' },
+    controlText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+    controlTextActive: { color: '#111' },
   });
