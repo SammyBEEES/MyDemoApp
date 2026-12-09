@@ -371,7 +371,7 @@ export const createInventoryRouter = () => {
         `SELECT id, name, condition, imageUri, photoUris, ebayItemId, listedPrice
          FROM items
          WHERE COALESCE(status, 'in_stock') != 'sold'
-         ORDER BY updatedAt DESC`
+         ORDER BY createdAt ASC`
       )
       .all();
 
@@ -384,9 +384,7 @@ export const createInventoryRouter = () => {
 
     const cards = rows
       .map((row) => {
-        // Facebook shows the most recently added photo first, so present them
-        // reversed: drag left-to-right and the cover ends up first on Facebook.
-        const photos = [...new Set([...(parsePhotoList(row.photoUris)), row.imageUri].filter(Boolean))].reverse();
+        const photos = [...new Set([...(parsePhotoList(row.photoUris)), row.imageUri].filter(Boolean))];
         if (photos.length === 0) return '';
         const images = photos
           .map((uri) => {
@@ -420,7 +418,6 @@ export const createInventoryRouter = () => {
   .meta { color: #666; font-size: 12px; margin: 0 0 10px; }
   .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
   .thumbs img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; border: 1px solid #eee; cursor: grab; background: #fafafa; }
-  .toggle { display: block; margin: 0 0 18px; font-size: 13px; color: #333; user-select: none; }
   .links { margin-top: 12px; display: flex; gap: 12px; align-items: center; }
   .comps {
     display: inline-block; font-size: 15px; font-weight: 700; color: #fff;
@@ -433,16 +430,7 @@ export const createInventoryRouter = () => {
 <body>
   <h1>Marketplace photo board</h1>
   <p class="hint">${rows.length} item(s). Drag a photo straight into the Facebook uploader, or right-click to save.</p>
-  <label class="toggle"><input type="checkbox" id="rev" checked> Reverse photo order (Facebook shows the last upload first)</label>
   ${cards || '<p>No in-stock items with photos.</p>'}
-  <script>
-    const toggle = document.getElementById('rev');
-    toggle?.addEventListener('change', () => {
-      document.querySelectorAll('.thumbs').forEach((row) => {
-        [...row.children].reverse().forEach((img) => row.appendChild(img));
-      });
-    });
-  </script>
 </body></html>`);
   });
 
