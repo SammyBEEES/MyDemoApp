@@ -302,7 +302,7 @@ const validPurchaseId = (value) =>
 
 // The photo board is a browser page: it cannot send the key header, and its
 // <img> tags cannot either. Those two routes are read-only and tailnet-only.
-const PUBLIC_PREFIXES = ['/marketplace/photos', '/marketplace/image'];
+const PUBLIC_PREFIXES = ['/marketplace/photos', '/marketplace/image', '/facebook/review'];
 
 const requireKey = (req, res, next) => {
   if (PUBLIC_PREFIXES.some((prefix) => req.path.startsWith(prefix))) {
@@ -531,6 +531,205 @@ export const createInventoryRouter = () => {
     } catch (error) {
       res.status(500).json({ error: error.message });
     }
+  });
+
+  // ---- Facebook purchase mining (one-off) ----
+  const CANDIDATES_PATH = path.join(DATA_DIR, 'facebook-candidates.json');
+  const readCandidates = () => {
+    try {
+      const list = JSON.parse(fs.readFileSync(CANDIDATES_PATH, 'utf8'));
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  };
+  const writeCandidates = (list) =>
+    fs.writeFileSync(CANDIDATES_PATH, JSON.stringify(list, null, 2));
+
+  router.post('/facebook/candidates', (req, res) => {
+    const list = Array.isArray(req.body?.candidates) ? req.body.candidates : [];
+    writeCandidates(
+      list.map((entry) => ({
+        ...entry,
+        decision: entry.decision || null,
+        imported: Boolean(entry.imported),
+      }))
+    );
+    res.json({ ok: true, count: list.length });
+  });
+
+  router.get('/facebook/status', (req, res) => {
+    const list = readCandidates();
+    res.json({
+      total: list.length,
+      kept: list.filter((entry) => entry.decision === 'keep').length,
+      skipped: list.filter((entry) => entry.decision === 'skip').length,
+      pending: list.filter((entry) => !entry.decision).length,
+      imported: list.filter((entry) => entry.imported).length,
+    });
+  });
+
+  router.post('/facebook/decision', (req, res) => {
+    const body = req.body || {};
+    const list = readCandidates();
+    const entry = list.find((candidate) => candidate.thread === body.thread);
+    if (!entry) return res.status(404).json({ error: 'Unknown thread' });
+    entry.decision = body.decision === 'keep' ? 'keep' : 'skip';
+    for (const field of ['price', 'address', 'date', 'counterparty', 'item']) {
+      if (body[field] !== undefined) entry[field] = body[field];
+    }
+    writeCandidates(list);
+    res.json({ ok: true, pending: list.filter((candidate) => !candidate.decision).length });
+  });
+
+  router.post('/facebook/import-kept', (req, res) => {
+    const list = readCandidates();
+    const timestamp = now();
+    let created = 0;
+    let skipped = 0;
+    db.exec('BEGIN');
+    try {
+      for (const entry of list) {
+        if (entry.decision !== 'keep' || entry.imported) continue;
+        const cost = Number(entry.price);
+        if (!Number.isFinite(cost) || cost <= 0) {
+          skipped += 1;
+          continue;
+        }
+        const parsedDate = entry.date ? new Date(entry.date) : null;
+        const purchaseDate =
+          parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.getTime() : timestamp;
+        db.prepare(
+          `INSERT INTO purchases
+           (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
+            pickupAddress, startAddress, createdAt, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          crypto.randomUUID(),
+          `${entry.item || 'Purchase'}${entry.counterparty ? ` (${entry.counterparty})` : ''}`,
+          cost,
+          null,
+          null,
+          purchaseDate,
+          entry.counterparty || null,
+          entry.snippet || null,
+          null,
+          entry.address || null,
+          null,
+          timestamp,
+          timestamp
+        );
+        entry.imported = true;
+        created += 1;
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      return res.status(500).json({ error: error.message });
+    }
+    writeCandidates(list);
+    res.json({ ok: true, created, skipped });
+  });
+
+  router.get('/facebook/review', (req, res) => {
+    const list = readCandidates();
+    const pending = list.filter((entry) => !entry.decision);
+    const kept = list.filter((entry) => entry.decision === 'keep' && !entry.imported);
+
+    const esc = (value) =>
+      String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const cards = pending
+      .map(
+        (entry, index) => `<article class="card" data-thread="${esc(entry.thread)}">
+        <div class="meta"><span class="idx">#${index + 1}</span>
+          <span class="who">${esc(entry.counterparty || 'Unknown')}</span>
+          <span class="when">${esc(entry.date || '')}</span></div>
+        <h2>${esc(entry.item || 'Untitled listing')}</h2>
+        <p class="snippet">${esc(entry.snippet || '')}</p>
+        <div class="fields">
+          <label>Price <input class="price" type="text" inputmode="decimal" value="${esc(entry.price || '')}"></label>
+          <label>Address <input class="address" type="text" value="${esc(entry.address || '')}"></label>
+        </div>
+        <div class="actions">
+          <button class="keep" type="button">Keep</button>
+          <button class="skip" type="button">Skip</button>
+        </div>
+      </article>`
+      )
+      .join('');
+
+    res.set('Cache-Control', 'no-store');
+    res.type('html').send(`<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facebook purchases review</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #f6f7f9; color: #111; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .bar { position: sticky; top: 0; background: #f6f7f9; padding: 10px 0 16px; z-index: 2; }
+  .counts { color: #555; font-size: 13px; margin-bottom: 10px; }
+  .import { background: #2e7d32; color: #fff; border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 700; cursor: pointer; }
+  .import:disabled { background: #bbb; cursor: default; }
+  .card { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .meta { display: flex; gap: 10px; font-size: 12px; color: #666; margin-bottom: 6px; }
+  .idx { font-weight: 700; }
+  .card h2 { font-size: 15px; margin: 0 0 6px; }
+  .snippet { color: #444; font-size: 13px; margin: 0 0 10px; }
+  .fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .fields label { font-size: 12px; color: #555; display: flex; flex-direction: column; gap: 4px; }
+  .fields input { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; min-width: 160px; }
+  .actions { display: flex; gap: 10px; }
+  button { font-size: 14px; padding: 10px 16px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; font-weight: 600; }
+  .keep { background: #1877F2; border-color: #1877F2; color: #fff; }
+  .skip { color: #b00020; }
+</style></head>
+<body>
+  <h1>Facebook purchases review</h1>
+  <div class="bar">
+    <div class="counts" id="counts">${pending.length} to review · ${kept.length} kept, ready to import</div>
+    <button class="import" id="import" type="button" ${kept.length ? '' : 'disabled'}>
+      Import ${kept.length} kept purchase(s)
+    </button>
+  </div>
+  <div id="list">${cards || '<p>Nothing left to review.</p>'}</div>
+  <script>
+    const KEY = ${JSON.stringify(INVENTORY_KEY)};
+    const counts = document.getElementById('counts');
+    async function decide(card, decision) {
+      const body = {
+        thread: card.dataset.thread,
+        decision,
+        price: card.querySelector('.price').value,
+        address: card.querySelector('.address').value,
+      };
+      const res = await fetch('/api/inventory/facebook/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-inventory-key': KEY },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) { alert('Could not save that decision.'); return; }
+      card.remove();
+    }
+    document.querySelectorAll('.card').forEach((card) => {
+      card.querySelector('.keep').addEventListener('click', () => decide(card, 'keep'));
+      card.querySelector('.skip').addEventListener('click', () => decide(card, 'skip'));
+    });
+    document.getElementById('import').addEventListener('click', async (event) => {
+      event.preventDefault();
+      const res = await fetch('/api/inventory/facebook/import-kept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-inventory-key': KEY },
+      });
+      const data = await res.json().catch(() => ({}));
+      alert(res.ok ? 'Imported ' + (data.created || 0) + ' purchase(s)' : 'Import failed');
+      location.reload();
+    });
+  </script>
+</body></html>`);
   });
 
   // ---- Facebook Marketplace photo board ----
