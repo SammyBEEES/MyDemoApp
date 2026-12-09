@@ -3,6 +3,7 @@ import { View, Text, TextInput, ScrollView, Button, Share, StyleSheet } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { Alert } from '../services/alert';
+import { savePhotosToGallery } from '../services/gallery';
 import { useTheme } from '../theme/ThemeProvider';
 
 const DEFAULT_LOCATION = 'Auburn, MA';
@@ -18,6 +19,7 @@ export default function MarketplaceScreen({ route, navigation }) {
     item?.listedPrice ? String(item.listedPrice) : ''
   );
   const [location, setLocation] = useState(DEFAULT_LOCATION);
+  const [savingPhotos, setSavingPhotos] = useState(false);
   const [description, setDescription] = useState(() => {
     const lines = [];
     if (item?.condition) lines.push(`Condition: ${item.condition}`);
@@ -38,6 +40,22 @@ export default function MarketplaceScreen({ route, navigation }) {
   const copy = async () => {
     await Clipboard.setStringAsync(post);
     Alert.alert('Copied', 'Paste it into your Facebook Marketplace listing.');
+  };
+
+  const savePhotos = async () => {
+    if (savingPhotos) return;
+    setSavingPhotos(true);
+    try {
+      const count = await savePhotosToGallery(
+        item?.photos?.length ? item.photos : item?.imageUri ? [item.imageUri] : []
+      );
+      if (count === 0) Alert.alert('No photos', 'This item has no photos yet.');
+      else Alert.alert('Saved', `${count} photo(s) saved to your gallery. Attach them in Facebook.`);
+    } catch (error) {
+      Alert.alert('Could not save photos', error.message || 'Try again.');
+    } finally {
+      setSavingPhotos(false);
+    }
   };
 
   const share = async () => {
@@ -95,6 +113,11 @@ export default function MarketplaceScreen({ route, navigation }) {
       <View style={styles.actions}>
         <Button title="Copy post text" onPress={copy} />
         <Button title="Share to Facebook" color="#1877F2" onPress={share} />
+        <Button
+          title={savingPhotos ? 'Saving photos...' : 'Save photos to gallery'}
+          onPress={savePhotos}
+          disabled={savingPhotos}
+        />
       </View>
       <Text style={styles.footnote}>
         {item?.photos?.length
