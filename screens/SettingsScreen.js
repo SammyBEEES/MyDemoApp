@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Button } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Button, TextInput, ScrollView } from 'react-native';
 import { Alert } from '../services/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useServer } from '../contexts/ServerContext';
 import { testServerConnection } from '../services/inventoryApi';
+import { loadStartAddresses, addStartAddress, removeStartAddress } from '../services/startAddresses';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeProvider';
 
 const OPTIONS = [
@@ -18,6 +20,20 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [testing, setTesting] = useState(false);
+  const [addresses, setAddresses] = useState([]);
+  const [newAddress, setNewAddress] = useState('');
+
+  useFocusEffect(
+    useCallback(() => {
+      loadStartAddresses().then(setAddresses).catch(() => {});
+    }, [])
+  );
+
+  const addAddress = async () => {
+    const next = await addStartAddress(newAddress);
+    setAddresses(next);
+    setNewAddress('');
+  };
 
   const testConnection = async () => {
     setTesting(true);
@@ -43,7 +59,11 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingBottom: insets.bottom + 16 }]}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={styles.sectionTitle}>Appearance</Text>
       {OPTIONS.map((option) => {
         const selected = mode === option.value;
@@ -83,7 +103,41 @@ export default function SettingsScreen() {
           <Button title="Change Server" color="#b00020" onPress={changeServer} />
         </View>
       </View>
-    </View>
+
+      <Text style={[styles.sectionTitle, styles.serverTitle]}>Mileage start addresses</Text>
+      <View style={styles.serverCard}>
+        {addresses.length === 0 ? (
+          <Text style={styles.optionDescription}>No saved addresses yet.</Text>
+        ) : (
+          addresses.map((address) => (
+            <View key={address} style={styles.addressRow}>
+              <Text style={styles.optionLabel} numberOfLines={2}>
+                {address}
+              </Text>
+              <Button
+                title="Remove"
+                color="#b00020"
+                onPress={async () => {
+                  setAddresses(await removeStartAddress(address));
+                }}
+              />
+            </View>
+          ))
+        )}
+        <TextInput
+          style={styles.addressInput}
+          placeholder="Add an address (e.g. Home)"
+          placeholderTextColor={colors.muted}
+          value={newAddress}
+          onChangeText={setNewAddress}
+        />
+        <Button title="Add address" onPress={addAddress} />
+        <Text style={styles.addressHint}>
+          Used to calculate round-trip mileage on purchases. Tap one in the purchase form to start
+          from it.
+        </Text>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -139,4 +193,22 @@ const createStyles = (colors) =>
       padding: 16,
     },
     serverActions: { marginTop: 12, gap: 10 },
+    addressRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingVertical: 6,
+    },
+    addressInput: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      marginTop: 10,
+      marginBottom: 8,
+      borderRadius: 8,
+    },
+    addressHint: { color: colors.muted, fontSize: 12, marginTop: 10 },
   });

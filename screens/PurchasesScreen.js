@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchases, calculateMileage } from '../services/inventoryRepo';
-import { loadStartAddresses, addStartAddress, removeStartAddress } from '../services/startAddresses';
+import { loadStartAddresses } from '../services/startAddresses';
 import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
 import { saveNewPurchase } from '../services/capture';
@@ -80,27 +80,6 @@ export default function PurchasesScreen({ navigation }) {
     setCalculating(false);
     setNotes('');
     setPhotos([]);
-  };
-
-  const rememberStart = async () => {
-    const value = startAddress.trim();
-    if (!value) return;
-    const next = await addStartAddress(value);
-    setStartAddresses(next);
-  };
-
-  const forgetStart = (address) => {
-    Alert.alert('Remove address?', address, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          const next = await removeStartAddress(address);
-          setStartAddresses(next);
-        },
-      },
-    ]);
   };
 
   const calculateDistance = async () => {
@@ -295,14 +274,7 @@ export default function PurchasesScreen({ navigation }) {
               value={purchaseDate}
               onChangeText={setPurchaseDate}
             />
-            <View style={styles.labelRow}>
-              <Text style={styles.label}>Started from</Text>
-              {startAddress.trim() && !startAddresses.includes(startAddress.trim()) ? (
-                <TouchableOpacity onPress={rememberStart} hitSlop={8}>
-                  <Text style={styles.saveAddress}>Save</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
+            <Text style={styles.label}>Started from</Text>
             <TextInput
               style={styles.input}
               placeholder="Home address or town"
@@ -319,8 +291,6 @@ export default function PurchasesScreen({ navigation }) {
                       key={address}
                       style={[styles.addressChip, active && styles.addressChipActive]}
                       onPress={() => setStartAddress(address)}
-                      onLongPress={() => forgetStart(address)}
-                      delayLongPress={400}
                     >
                       <Text
                         style={[styles.addressChipText, active && styles.addressChipTextActive]}
@@ -420,8 +390,6 @@ const createStyles = (colors) =>
     notes: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 2 },
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
     calcRow: { marginBottom: 10 },
-    labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    saveAddress: { color: colors.primary, fontWeight: '700' },
     addressChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     addressChip: {
       paddingHorizontal: 12,
