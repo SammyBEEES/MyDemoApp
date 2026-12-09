@@ -1,0 +1,35 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const KEY = 'inventory.startAddresses';
+
+// Saved "started from" locations for mileage tracking. Plain strings so they
+// can be picked as chips or typed freely at any time.
+export const loadStartAddresses = async () => {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+};
+
+const persist = async (list) => {
+  await AsyncStorage.setItem(KEY, JSON.stringify(list));
+  return list;
+};
+
+export const addStartAddress = async (address) => {
+  const value = String(address || '').trim();
+  if (!value) return loadStartAddresses();
+  const list = await loadStartAddresses();
+  if (list.some((entry) => entry.toLowerCase() === value.toLowerCase())) return list;
+  const next = [...list, value].slice(-10);
+  return persist(next);
+};
+
+export const removeStartAddress = async (address) => {
+  const list = await loadStartAddresses();
+  const next = list.filter((entry) => entry !== address);
+  return persist(next);
+};

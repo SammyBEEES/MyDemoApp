@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchases, calculateMileage } from '../services/inventoryRepo';
+import { loadStartAddresses, addStartAddress, removeStartAddress } from '../services/startAddresses';
 import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
 import { saveNewPurchase } from '../services/capture';
@@ -31,6 +32,7 @@ export default function PurchasesScreen({ navigation }) {
   const [pickupAddress, setPickupAddress] = useState('');
   const [startAddress, setStartAddress] = useState('');
   const [calculating, setCalculating] = useState(false);
+  const [startAddresses, setStartAddresses] = useState([]);
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -50,9 +52,10 @@ export default function PurchasesScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       load();
-      AsyncStorage.getItem('inventory.startAddress')
-        .then((value) => {
-          if (value) setStartAddress(value);
+      loadStartAddresses()
+        .then((list) => {
+          setStartAddresses(list);
+          setStartAddress((current) => current || list[0] || '');
         })
         .catch(() => {});
     }, [load])
@@ -77,6 +80,27 @@ export default function PurchasesScreen({ navigation }) {
     setCalculating(false);
     setNotes('');
     setPhotos([]);
+  };
+
+  const rememberStart = async () => {
+    const value = startAddress.trim();
+    if (!value) return;
+    const next = await addStartAddress(value);
+    setStartAddresses(next);
+  };
+
+  const forgetStart = (address) => {
+    Alert.alert('Remove address?', address, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          const next = await removeStartAddress(address);
+          setStartAddresses(next);
+        },
+      },
+    ]);
   };
 
   const calculateDistance = async () => {
@@ -271,7 +295,14 @@ export default function PurchasesScreen({ navigation }) {
               value={purchaseDate}
               onChangeText={setPurchaseDate}
             />
-            <Text style={styles.label}>Started from</Text>
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>Started from</Text>
+              {startAddress.trim() && !startAddresses.includes(startAddress.trim()) ? (
+                <TouchableOpacity onPress={rememberStart} hitSlop={8}>
+                  <Text style={styles.saveAddress}>Save</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
             <TextInput
               style={styles.input}
               placeholder="Home address or town"
@@ -279,6 +310,29 @@ export default function PurchasesScreen({ navigation }) {
               value={startAddress}
               onChangeText={setStartAddress}
             />
+            {startAddresses.length > 0 ? (
+              <View style={styles.addressChips}>
+                {startAddresses.map((address) => {
+                  const active = address === startAddress.trim();
+                  return (
+                    <TouchableOpacity
+                      key={address}
+                      style={[styles.addressChip, active && styles.addressChipActive]}
+                      onPress={() => setStartAddress(address)}
+                      onLongPress={() => forgetStart(address)}
+                      delayLongPress={400}
+                    >
+                      <Text
+                        style={[styles.addressChipText, active && styles.addressChipTextActive]}
+                        numberOfLines={1}
+                      >
+                        {address}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ) : null}
             <Text style={styles.label}>Pickup address</Text>
             <TextInput
               style={styles.input}
@@ -366,6 +420,21 @@ const createStyles = (colors) =>
     notes: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 2 },
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
     calcRow: { marginBottom: 10 },
+    labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    saveAddress: { color: colors.primary, fontWeight: '700' },
+    addressChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+    addressChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.card,
+      maxWidth: '100%',
+    },
+    addressChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    addressChipText: { color: colors.text, fontSize: 12, fontWeight: '600', maxWidth: 240 },
+    addressChipTextActive: { color: '#fff' },
     message: { color: colors.muted, marginTop: 20, textAlign: 'center' },
     empty: { textAlign: 'center', marginTop: 24, marginHorizontal: 24, color: colors.muted },
     fab: {
