@@ -114,6 +114,17 @@ export const getAllItemsIncludingSold = async () => {
   return Array.isArray(data) ? data : [];
 };
 
+export const findItemByBarcode = async (barcode) => {
+  const code = String(barcode || '').trim();
+  if (!code) return null;
+  const results = await searchItems(code);
+  return (
+    results.find((item) => String(item.barcode || '').trim() === code) ||
+    results.find((item) => String(item.ebaySku || '').trim() === code) ||
+    null
+  );
+};
+
 export const searchItems = async (term) => {
   const query = (term || '').trim();
   if (!query) return [];

@@ -8,6 +8,8 @@ import { getAllBoxes } from '../services/inventoryRepo';
 import { saveNewBox } from '../services/capture';
 import { loadPendingUploads } from '../services/offlineQueue';
 import { syncEbayInventory } from '../services/ebaySync';
+import { findItemByBarcode } from '../services/inventoryRepo';
+import BarcodeScanner from '../components/BarcodeScanner';
 import { useTheme } from '../theme/ThemeProvider';
 
 export default function BoxesScreen({ navigation }) {
@@ -21,6 +23,7 @@ export default function BoxesScreen({ navigation }) {
   const [desc, setDesc] = useState('');
   const [importing, setImporting] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +61,20 @@ export default function BoxesScreen({ navigation }) {
       }
     } catch (error) {
       Alert.alert('Error', error.message || 'Failed to create box');
+    }
+  };
+
+  const handleSellScan = async (code) => {
+    setScannerVisible(false);
+    try {
+      const item = await findItemByBarcode(code);
+      if (!item) {
+        Alert.alert('Not in inventory', `No item with barcode ${code}.`);
+        return;
+      }
+      navigation.navigate('ItemDetail', { item, openSale: true });
+    } catch (error) {
+      Alert.alert('Lookup failed', error.message || 'Try again.');
     }
   };
 
@@ -106,6 +123,9 @@ export default function BoxesScreen({ navigation }) {
               onPress={importEbay}
               disabled={importing}
             />
+          </View>
+          <View style={styles.actionButton}>
+            <Button title="Scan to sell" onPress={() => setScannerVisible(true)} />
           </View>
         </View>
       </View>
@@ -166,7 +186,7 @@ const createStyles = (colors) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     header: { paddingHorizontal: 16, paddingTop: 12 },
-    actions: { flexDirection: 'row', gap: 10 },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     actionButton: { flex: 1 },
     list: { paddingHorizontal: 16, paddingTop: 12 },
     item: {
