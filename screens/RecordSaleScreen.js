@@ -40,6 +40,7 @@ export default function RecordSaleScreen({ navigation, route }) {
   const [notes, setNotes] = useState(presetNotes);
   const [photo, setPhoto] = useState(null);
   const [barcode, setBarcode] = useState('');
+  const [linkedItem, setLinkedItem] = useState(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -77,13 +78,15 @@ export default function RecordSaleScreen({ navigation, route }) {
       if (item) {
         Alert.alert(
           'Already in inventory',
-          `${item.name} is in your inventory. Record this as a linked sale instead?`,
+          `${item.name} is in your inventory. Connect this sale to it (stock will be reduced)?`,
           [
-            { text: 'Keep standalone', style: 'cancel', onPress: () => setName(item.name) },
+            { text: 'Not now', style: 'cancel', onPress: () => setName(item.name) },
             {
-              text: 'Open item',
-              onPress: () =>
-                navigation.navigate('ItemDetail', { item, openSale: true }),
+              text: 'Connect',
+              onPress: () => {
+                setLinkedItem(item);
+                setName(item.name);
+              },
             },
           ]
         );
@@ -126,6 +129,7 @@ export default function RecordSaleScreen({ navigation, route }) {
         photoUri = await persistImage(photo, 'sale.jpg', 'uploads');
       }
       await recordSale({
+        ...(linkedItem ? { itemId: linkedItem.id, quantity: 1 } : {}),
         itemName: name.trim(),
         channel,
         salePrice: amount,
@@ -163,6 +167,12 @@ export default function RecordSaleScreen({ navigation, route }) {
         <Button title="Scan" onPress={() => setScannerOpen(true)} />
       </View>
       {barcode ? <Text style={styles.hint}>Barcode {barcode}</Text> : null}
+      {linkedItem ? (
+        <View style={styles.linkedRow}>
+          <Text style={styles.linkedText}>Connected to: {linkedItem.name}</Text>
+          <Button title="Remove link" color="#b00020" onPress={() => setLinkedItem(null)} />
+        </View>
+      ) : null}
 
       <View style={styles.row}>
         <View style={styles.half}>
@@ -273,6 +283,19 @@ const createStyles = (colors) =>
     row: { flexDirection: 'row', gap: 12 },
     scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
     scanInput: { flex: 1, marginBottom: 0 },
+    linkedRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      padding: 10,
+      marginBottom: 10,
+    },
+    linkedText: { color: colors.text, flex: 1, fontSize: 13 },
     half: { flex: 1 },
     channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     channel: {
