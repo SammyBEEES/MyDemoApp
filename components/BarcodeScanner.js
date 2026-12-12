@@ -23,7 +23,8 @@ function ScannerModal({ onClose, onScanned }) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
-  const [torch, setTorch] = useState(false);
+  // Default on: most scanning happens indoors and the light helps it lock focus.
+  const [torch, setTorch] = useState(true);
   const [zoom, setZoom] = useState(0);
   const lastScan = useRef({ data: null, at: 0 });
   const requestedPermission = useRef(false);
