@@ -11,7 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { recordSale } from '../services/inventoryRepo';
+import { recordSale, findItemByBarcode } from '../services/inventoryRepo';
+import { lookupProduct } from '../services/barcodeLookup';
+import BarcodeScanner from '../components/BarcodeScanner';
 import { persistImage } from '../services/imageStorage';
 import { todayDateInput, parseDateInput } from '../services/dateUtils';
 import { Alert } from '../services/alert';
@@ -37,6 +39,8 @@ export default function RecordSaleScreen({ navigation, route }) {
   const [buyer, setBuyer] = useState('');
   const [notes, setNotes] = useState(presetNotes);
   const [photo, setPhoto] = useState(null);
+  const [barcode, setBarcode] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const pickPhoto = async () => {
@@ -62,6 +66,39 @@ export default function RecordSaleScreen({ navigation, route }) {
       if (!result.canceled && result.assets?.[0]) setPhoto(result.assets[0].uri);
     } catch {
       Alert.alert('Error', 'Could not open the camera.');
+    }
+  };
+
+  const handleScan = async (code) => {
+    setScannerOpen(false);
+    setBarcode(code);
+    try {
+      const item = await findItemByBarcode(code);
+      if (item) {
+        Alert.alert(
+          'Already in inventory',
+          `${item.name} is in your inventory. Record this as a linked sale instead?`,
+          [
+            { text: 'Keep standalone', style: 'cancel', onPress: () => setName(item.name) },
+            {
+              text: 'Open item',
+              onPress: () =>
+                navigation.navigate('ItemDetail', { item, openSale: true }),
+            },
+          ]
+        );
+        return;
+      }
+
+      const product = await lookupProduct(code);
+      if (product?.name) {
+        setName(product.name);
+        setNotes((current) => current || (product.source ? `Barcode ${code} · ${product.source}` : ''));
+      } else {
+        setName((current) => current || `Item ${code}`);
+      }
+    } catch {
+      setName((current) => current || `Item ${code}`);
     }
   };
 
@@ -115,13 +152,17 @@ export default function RecordSaleScreen({ navigation, route }) {
       </Text>
 
       <Text style={styles.label}>Item sold</Text>
-      <TextInput
-        style={styles.input}
-        value={name}
-        onChangeText={setName}
-        placeholder="e.g. LEGO 75359"
-        placeholderTextColor={colors.muted}
-      />
+      <View style={styles.scanRow}>
+        <TextInput
+          style={[styles.input, styles.scanInput]}
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. LEGO 75359"
+          placeholderTextColor={colors.muted}
+        />
+        <Button title="Scan" onPress={() => setScannerOpen(true)} />
+      </View>
+      {barcode ? <Text style={styles.hint}>Barcode {barcode}</Text> : null}
 
       <View style={styles.row}>
         <View style={styles.half}>
@@ -206,6 +247,11 @@ export default function RecordSaleScreen({ navigation, route }) {
           disabled={saving}
         />
       </View>
+      <BarcodeScanner
+        visible={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onScanned={handleScan}
+      />
     </ScrollView>
   );
 }
@@ -225,6 +271,8 @@ const createStyles = (colors) =>
       borderRadius: 8,
     },
     row: { flexDirection: 'row', gap: 12 },
+    scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+    scanInput: { flex: 1, marginBottom: 0 },
     half: { flex: 1 },
     channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     channel: {
