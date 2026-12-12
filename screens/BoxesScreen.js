@@ -194,6 +194,12 @@ export default function BoxesScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <BarcodeScanner
+        visible={scannerVisible}
+        onClose={() => setScannerVisible(false)}
+        onScanned={handleSellScan}
+      />
     </View>
   );
 }
