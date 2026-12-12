@@ -1,0 +1,245 @@
+import React, { useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  ScrollView,
+  Button,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import { recordSale } from '../services/inventoryRepo';
+import { persistImage } from '../services/imageStorage';
+import { todayDateInput, parseDateInput } from '../services/dateUtils';
+import { Alert } from '../services/alert';
+import { useTheme } from '../theme/ThemeProvider';
+
+const CHANNELS = [
+  { key: 'local', label: 'Local' },
+  { key: 'ebay', label: 'eBay' },
+  { key: 'reverb', label: 'Reverb' },
+  { key: 'other', label: 'Other' },
+];
+
+export default function RecordSaleScreen({ navigation, route }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const presetNotes = route?.params?.notes || '';
+
+  const [name, setName] = useState(route?.params?.name || '');
+  const [price, setPrice] = useState('');
+  const [date, setDate] = useState(todayDateInput());
+  const [channel, setChannel] = useState('local');
+  const [buyer, setBuyer] = useState('');
+  const [notes, setNotes] = useState(presetNotes);
+  const [photo, setPhoto] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const pickPhoto = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+      });
+      if (!result.canceled && result.assets?.[0]) setPhoto(result.assets[0].uri);
+    } catch {
+      Alert.alert('Error', 'Could not open your photo library.');
+    }
+  };
+
+  const takePhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (permission.status !== 'granted') {
+        Alert.alert('Permission needed', 'Camera permission is required.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+      if (!result.canceled && result.assets?.[0]) setPhoto(result.assets[0].uri);
+    } catch {
+      Alert.alert('Error', 'Could not open the camera.');
+    }
+  };
+
+  const save = async () => {
+    if (saving) return;
+    if (!name.trim()) {
+      Alert.alert('Item needed', 'What did you sell?');
+      return;
+    }
+    const amount = parseFloat(price);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      Alert.alert('Price needed', 'Enter what you sold it for.');
+      return;
+    }
+    const soldDate = parseDateInput(date);
+    if (date.trim() && soldDate === null) {
+      Alert.alert('Invalid date', 'Use YYYY-MM-DD.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      let photoUri = null;
+      if (photo) {
+        photoUri = await persistImage(photo, 'sale.jpg', 'uploads');
+      }
+      await recordSale({
+        itemName: name.trim(),
+        channel,
+        salePrice: amount,
+        soldDate: soldDate || Date.now(),
+        buyer: buyer.trim() || null,
+        notes: notes.trim() || null,
+        photoUri,
+      });
+      navigation.goBack();
+    } catch (error) {
+      Alert.alert('Could not save', error.message || 'Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ScrollView
+      contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.hint}>
+        For sales not tied to an inventory item. You can link it to an item later.
+      </Text>
+
+      <Text style={styles.label}>Item sold</Text>
+      <TextInput
+        style={styles.input}
+        value={name}
+        onChangeText={setName}
+        placeholder="e.g. LEGO 75359"
+        placeholderTextColor={colors.muted}
+      />
+
+      <View style={styles.row}>
+        <View style={styles.half}>
+          <Text style={styles.label}>Sold for</Text>
+          <TextInput
+            style={styles.input}
+            value={price}
+            onChangeText={setPrice}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            placeholderTextColor={colors.muted}
+          />
+        </View>
+        <View style={styles.half}>
+          <Text style={styles.label}>Date</Text>
+          <TextInput
+            style={styles.input}
+            value={date}
+            onChangeText={setDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor={colors.muted}
+          />
+        </View>
+      </View>
+
+      <Text style={styles.label}>Channel</Text>
+      <View style={styles.channels}>
+        {CHANNELS.map((option) => (
+          <TouchableOpacity
+            key={option.key}
+            style={[styles.channel, channel === option.key && styles.channelActive]}
+            onPress={() => setChannel(option.key)}
+          >
+            <Text style={[styles.channelText, channel === option.key && styles.channelTextActive]}>
+              {option.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <Text style={styles.label}>Buyer (optional)</Text>
+      <TextInput
+        style={styles.input}
+        value={buyer}
+        onChangeText={setBuyer}
+        placeholder="Name or username"
+        placeholderTextColor={colors.muted}
+      />
+
+      <Text style={styles.label}>Notes (optional)</Text>
+      <TextInput
+        style={[styles.input, styles.notes]}
+        value={notes}
+        onChangeText={setNotes}
+        multiline
+        placeholder="Where it sold, condition..."
+        placeholderTextColor={colors.muted}
+      />
+
+      <Text style={styles.label}>Photo (optional)</Text>
+      {photo ? (
+        <View style={styles.photoWrap}>
+          <Image source={{ uri: photo }} style={styles.photo} />
+          <Button title="Remove photo" onPress={() => setPhoto(null)} />
+        </View>
+      ) : (
+        <View style={styles.row}>
+          <View style={styles.half}>
+            <Button title="Take Photo" onPress={takePhoto} />
+          </View>
+          <View style={styles.half}>
+            <Button title="Choose Photo" onPress={pickPhoto} />
+          </View>
+        </View>
+      )}
+
+      <View style={styles.actions}>
+        <Button
+          title={saving ? 'Saving...' : 'Record sale'}
+          color="#2e7d32"
+          onPress={save}
+          disabled={saving}
+        />
+      </View>
+    </ScrollView>
+  );
+}
+
+const createStyles = (colors) =>
+  StyleSheet.create({
+    container: { padding: 16, backgroundColor: colors.background },
+    hint: { color: colors.muted, fontSize: 13, marginBottom: 12, lineHeight: 18 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
+    input: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      marginBottom: 10,
+      borderRadius: 8,
+    },
+    row: { flexDirection: 'row', gap: 12 },
+    half: { flex: 1 },
+    channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+    channel: {
+      minWidth: '22%',
+      paddingVertical: 10,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+    },
+    channelActive: { borderColor: colors.primary, borderWidth: 2, paddingVertical: 9 },
+    channelText: { color: colors.muted, fontWeight: '600' },
+    channelTextActive: { color: colors.primary },
+    notes: { minHeight: 70, textAlignVertical: 'top' },
+    photoWrap: { marginBottom: 10, gap: 8 },
+    photo: { width: '100%', height: 160, borderRadius: 10 },
+    actions: { marginTop: 8 },
+  });

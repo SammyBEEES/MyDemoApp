@@ -69,7 +69,20 @@ export default function BoxesScreen({ navigation }) {
     try {
       const item = await findItemByBarcode(code);
       if (!item) {
-        Alert.alert('Not in inventory', `No item with barcode ${code}.`);
+        Alert.alert(
+          'Not in inventory',
+          `No item with barcode ${code}. Record it as a standalone sale?`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Record sale',
+              onPress: () =>
+                navigation.navigate('RecordSale', {
+                  notes: `Scanned barcode ${code}`,
+                }),
+            },
+          ]
+        );
         return;
       }
       navigation.navigate('ItemDetail', { item, openSale: true });
@@ -126,6 +139,9 @@ export default function BoxesScreen({ navigation }) {
           </View>
           <View style={styles.actionButton}>
             <Button title="Scan to sell" onPress={() => setScannerVisible(true)} />
+          </View>
+          <View style={styles.actionButton}>
+            <Button title="Record sale" onPress={() => navigation.navigate('RecordSale')} />
           </View>
         </View>
       </View>

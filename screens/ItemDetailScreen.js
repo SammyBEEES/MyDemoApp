@@ -14,7 +14,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getPurchaseForItem, recordSale } from '../services/inventoryRepo';
+import { getPurchaseForItem, recordSale, updateItem } from '../services/inventoryRepo';
+import BarcodeScanner from '../components/BarcodeScanner';
 import { Alert } from '../services/alert';
 import { ebayListingUrl, ebayCompsUrl } from '../services/ebayLinks';
 import { useTheme } from '../theme/ThemeProvider';
@@ -48,6 +49,8 @@ export default function ItemDetailScreen({ route, navigation }) {
   const [buyer, setBuyer] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [barcodeValue, setBarcodeValue] = useState(item?.barcode || '');
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const openSale = () => {
     setSaleChannel('local');
@@ -162,7 +165,7 @@ export default function ItemDetailScreen({ route, navigation }) {
           <DetailRow key={key} label={key} value={String(value)} styles={styles} />
         ))}
         <DetailRow label="Category" value={item.category || '-'} styles={styles} />
-        <DetailRow label="Barcode" value={item.barcode || '-'} styles={styles} />
+        <DetailRow label="Barcode" value={barcodeValue || '-'} styles={styles} />
         {item.ebayItemId ? (
           <DetailRow label="eBay" value={String(item.ebayItemId)} styles={styles} />
         ) : null}
@@ -223,6 +226,7 @@ export default function ItemDetailScreen({ route, navigation }) {
           onPress={() => navigation.navigate('Marketplace', { item })}
         />
         <Button title="Link to eBay Listing" onPress={() => navigation.navigate('LinkEbay', { item })} />
+        <Button title={barcodeValue ? 'Change barcode' : 'Set barcode'} onPress={() => setScannerOpen(true)} />
         <Button title="Mark as Sold" color="#2e7d32" onPress={openSale} />
         <Button title="Back" onPress={() => navigation.goBack()} />
       </View>
@@ -346,6 +350,20 @@ export default function ItemDetailScreen({ route, navigation }) {
         </View>
       </View>
     </Modal>
+    <BarcodeScanner
+      visible={scannerOpen}
+      onClose={() => setScannerOpen(false)}
+      onScanned={async (code) => {
+        setScannerOpen(false);
+        try {
+          await updateItem(item.id, { barcode: code });
+          setBarcodeValue(code);
+          Alert.alert('Barcode saved', `${code} is now linked to this item.`);
+        } catch (error) {
+          Alert.alert('Could not save', error.message || 'Try again.');
+        }
+      }}
+    />
     </>
   );
 }

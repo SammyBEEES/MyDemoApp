@@ -133,6 +133,7 @@ ensureColumn('sales', 'unitCost', 'REAL DEFAULT 0');
 ensureColumn('sales', 'costBasis', 'REAL DEFAULT 0');
 ensureColumn('sales', 'ebayOrderId', 'TEXT');
 ensureColumn('sales', 'ebayTransactionId', 'TEXT');
+ensureColumn('sales', 'photoUri', 'TEXT');
 
 // One-time backfill: eBay sales synced before estimates existed get the
 // standard US fee applied and flagged as estimated.
@@ -1313,8 +1314,9 @@ export const createInventoryRouter = () => {
       db.prepare(
         `INSERT INTO sales (id, itemId, itemName, channel, quantity, salePrice, shippingCharged,
                             fees, shippingCost, unitCost, costBasis, buyer, notes, soldDate,
-                            ebayOrderId, ebayTransactionId, feesEstimated, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                            ebayOrderId, ebayTransactionId, feesEstimated, photoUri,
+                            createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         item?.id ?? null,
@@ -1333,6 +1335,7 @@ export const createInventoryRouter = () => {
         ebayOrderId,
         ebayTransactionId,
         feesEstimated,
+        body.photoUri ? String(body.photoUri) : null,
         timestamp,
         timestamp
       );
