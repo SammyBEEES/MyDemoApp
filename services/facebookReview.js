@@ -16,5 +16,8 @@ export const decideFacebookCandidate = async ({ thread, decision, price, address
     body: { thread, decision, price, address },
   });
 
-export const importFacebookKept = async () =>
-  apiRequest(`${BASE}/facebook/import-kept`, { method: 'POST', body: {} });
+export const importFacebookKept = async (threads) =>
+  apiRequest(`${BASE}/facebook/import-kept`, {
+    method: 'POST',
+    body: threads ? { threads } : {},
+  });

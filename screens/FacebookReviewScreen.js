@@ -28,6 +28,11 @@ const FILTERS = [
   { key: 'maybe', label: 'Maybe', match: (c) => c.confidence === 'maybe' || c.confidence === 'unclassified' },
   { key: 'all', label: 'All', match: () => true },
   { key: 'sales', label: 'Sales', match: (c) => c.role === 'sale' },
+  {
+    key: 'shortlist',
+    label: 'Shortlist',
+    match: (c) => c.decision === 'keep' && !c.imported,
+  },
   { key: 'reviewed', label: 'Reviewed', match: (c) => Boolean(c.decision) },
 ];
 
@@ -70,8 +75,9 @@ export default function FacebookReviewScreen() {
 
   const visible = useMemo(() => {
     const entry = FILTERS.find((option) => option.key === filter) || FILTERS[0];
+    const includeDecided = filter === 'reviewed' || filter === 'shortlist';
     return candidates
-      .filter((candidate) => (filter === 'reviewed' ? Boolean(candidate.decision) : !candidate.decision))
+      .filter((candidate) => (includeDecided ? Boolean(candidate.decision) : !candidate.decision))
       .filter(entry.match)
       .sort((a, b) => (b.score || 0) - (a.score || 0));
   }, [candidates, filter]);
@@ -81,6 +87,7 @@ export default function FacebookReviewScreen() {
     return {
       pending: pending.length,
       kept: candidates.filter((c) => c.decision === 'keep' && !c.imported).length,
+      imported: candidates.filter((c) => c.imported).length,
     };
   }, [candidates]);
 
@@ -113,6 +120,31 @@ export default function FacebookReviewScreen() {
       setTranscript(null);
     } finally {
       setTranscriptLoading(false);
+    }
+  };
+
+  const createPurchase = async (candidate) => {
+    const price = prices[candidate.thread] ?? candidate.price ?? '';
+    if (!(Number(price) > 0)) {
+      Alert.alert('Price needed', 'Enter what you paid before creating the purchase.');
+      return;
+    }
+    try {
+      await decideFacebookCandidate({
+        thread: candidate.thread,
+        decision: 'keep',
+        price,
+        address: candidate.address || '',
+      });
+      await importFacebookKept([candidate.thread]);
+      setCandidates((current) =>
+        current.map((entry) =>
+          entry.thread === candidate.thread ? { ...entry, imported: true } : entry
+        )
+      );
+      Alert.alert('Purchase created', 'Find it in the Purchases tab.');
+    } catch (error) {
+      Alert.alert('Could not create', error.message || 'Try again.');
     }
   };
 
@@ -163,7 +195,14 @@ export default function FacebookReviewScreen() {
         </View>
 
         <View style={styles.actions}>
-          {reviewed ? (
+          {filter === 'shortlist' ? (
+            <TouchableOpacity
+              style={[styles.action, styles.keep]}
+              onPress={() => createPurchase(item)}
+            >
+              <Text style={styles.keepText}>Create purchase</Text>
+            </TouchableOpacity>
+          ) : reviewed ? (
             <TouchableOpacity
               style={[styles.action, styles.undo]}
               onPress={() => decide(item, 'clear')}
@@ -195,7 +234,7 @@ export default function FacebookReviewScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.status}>
-          {counts.pending} to review · {counts.kept} kept
+          {counts.pending} to review · {counts.kept} shortlisted · {counts.imported} imported
         </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           {FILTERS.map((option) => (
@@ -224,17 +263,6 @@ export default function FacebookReviewScreen() {
         />
       )}
 
-      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10 }]}>
-        <TouchableOpacity
-          style={[styles.importButton, (!counts.kept || importing) && styles.importDisabled]}
-          onPress={runImport}
-          disabled={!counts.kept || importing}
-        >
-          <Text style={styles.importText}>
-            {importing ? 'Importing…' : `Import ${counts.kept} kept item(s)`}
-          </Text>
-        </TouchableOpacity>
-      </View>
 
       <Modal
         visible={transcript !== null}

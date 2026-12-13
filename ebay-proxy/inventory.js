@@ -597,8 +597,10 @@ export const createInventoryRouter = () => {
     let skipped = 0;
     db.exec('BEGIN');
     try {
+      const wanted = Array.isArray(req.body?.threads) ? new Set(req.body.threads.map(String)) : null;
       for (const entry of list) {
         if (entry.decision !== 'keep' || entry.imported) continue;
+        if (wanted && !wanted.has(String(entry.thread))) continue;
         const cost = Number(entry.price);
         if (!Number.isFinite(cost) || cost <= 0) {
           skipped += 1;
