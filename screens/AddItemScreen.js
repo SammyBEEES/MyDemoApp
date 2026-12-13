@@ -335,13 +335,16 @@ export default function AddItemScreen({ route, navigation }) {
       >
       {purchaseName ? <Text style={styles.hint}>Adding to purchase: {purchaseName}</Text> : null}
 
-      <TextInput
-        style={[styles.input, styles.nameInput]}
-        placeholder="Item name"
-        placeholderTextColor={colors.muted}
-        value={name}
-        onChangeText={setName}
-      />
+      <View style={styles.nameRow}>
+        <TextInput
+          style={[styles.input, styles.nameInput, styles.nameInputFlex]}
+          placeholder="Item name"
+          placeholderTextColor={colors.muted}
+          value={name}
+          onChangeText={setName}
+        />
+        <Button title="Search" onPress={() => setProductSearchOpen(true)} />
+      </View>
       {barcode ? <Text style={styles.barcodeLine}>Barcode {barcode}</Text> : null}
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
       {scanOptions.length > 1 ? (
@@ -551,7 +554,7 @@ export default function AddItemScreen({ route, navigation }) {
             <Text style={styles.modalTitle}>Search eBay</Text>
             <TextInput
               style={styles.input}
-              placeholder="e.g. Canon EOS 60D body"
+              placeholder="Title or set number, e.g. LEGO 76142"
               placeholderTextColor={colors.muted}
               value={productQuery}
               onChangeText={setProductQuery}
@@ -665,6 +668,8 @@ const createStyles = (colors) =>
     quickText: { color: '#fff', fontWeight: '800', fontSize: 18 },
     quickTextAlt: { color: colors.primary },
     nameInput: { fontSize: 18, fontWeight: '700' },
+    nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    nameInputFlex: { flex: 1, marginBottom: 0 },
     barcodeLine: { color: colors.muted, fontSize: 12, marginBottom: 10 },
     linkText: { color: colors.primary, fontWeight: '700', marginBottom: 8 },
     linkRow: { alignSelf: 'flex-start' },
