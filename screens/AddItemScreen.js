@@ -300,19 +300,6 @@ export default function AddItemScreen({ route, navigation }) {
 
       <PhotoPicker photos={photos} onChange={setPhotos} label="Photos" hideButtons />
 
-      <View style={styles.saveRow}>
-        <Button
-          title={saving ? 'Saving...' : 'Save'}
-          onPress={() => save(false)}
-          disabled={saving}
-        />
-        <Button
-          title={saving ? 'Saving...' : 'Save & Add Another'}
-          onPress={() => save(true)}
-          disabled={saving}
-        />
-      </View>
-
       <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((value) => !value)}>
         <Text style={styles.detailsText}>{detailsOpen ? 'Hide details' : 'More details'}</Text>
       </Pressable>
@@ -532,15 +519,35 @@ export default function AddItemScreen({ route, navigation }) {
       </ScrollView>
 
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10 }]}>
-        <Pressable style={styles.quickButton} onPress={() => setScannerVisible(true)}>
-          <Text style={styles.quickText}>Scan</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.quickButton, styles.quickButtonAlt]}
-          onPress={takePhotoQuick}
-        >
-          <Text style={[styles.quickText, styles.quickTextAlt]}>Take photo</Text>
-        </Pressable>
+        <View style={styles.bottomRow}>
+          <Pressable style={styles.quickButton} onPress={() => setScannerVisible(true)}>
+            <Text style={styles.quickText}>Scan</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.quickButton, styles.quickButtonAlt]}
+            onPress={takePhotoQuick}
+          >
+            <Text style={[styles.quickText, styles.quickTextAlt]}>Take photo</Text>
+          </Pressable>
+        </View>
+        <View style={styles.bottomRow}>
+          <Pressable
+            style={[styles.quickButton, styles.saveButton]}
+            onPress={() => save(false)}
+            disabled={saving}
+          >
+            <Text style={styles.quickText}>{saving ? 'Saving...' : 'Save'}</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.quickButton, styles.quickButtonAlt]}
+            onPress={() => save(true)}
+            disabled={saving}
+          >
+            <Text style={[styles.quickText, styles.quickTextAlt]}>
+              {saving ? 'Saving...' : 'Save & Add Another'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -551,14 +558,15 @@ const createStyles = (colors) =>
     screen: { flex: 1, backgroundColor: colors.background },
     container: { padding: 16, backgroundColor: colors.background },
     bottomBar: {
-      flexDirection: 'row',
-      gap: 12,
+      gap: 10,
       paddingHorizontal: 16,
       paddingTop: 10,
       backgroundColor: colors.background,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
+    bottomRow: { flexDirection: 'row', gap: 12 },
+    saveButton: { backgroundColor: '#2e7d32' },
     title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
     quickRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
     quickButton: {
@@ -578,8 +586,16 @@ const createStyles = (colors) =>
     quickTextAlt: { color: colors.primary },
     nameInput: { fontSize: 16, fontWeight: '600' },
     barcodeLine: { color: colors.muted, fontSize: 12, marginBottom: 10 },
-    detailsToggle: { paddingVertical: 12, alignItems: 'center' },
-    detailsText: { color: colors.primary, fontWeight: '700' },
+    detailsToggle: {
+      paddingVertical: 16,
+      alignItems: 'center',
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 10,
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    detailsText: { color: colors.primary, fontWeight: '700', fontSize: 16 },
     label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
     input: {
       backgroundColor: colors.inputBg,
