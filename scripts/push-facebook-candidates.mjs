@@ -15,8 +15,33 @@ const BASE = process.env.INVENTORY_URL || 'http://127.0.0.1:4000';
 const file =
   process.argv[2] || '/home/sammyb/data/facebook/purchase-candidates.csv.json';
 
+const getJson = async (pathname) => {
+  const res = await fetch(`${BASE}${pathname}`, {
+    headers: { 'x-inventory-key': KEY },
+  });
+  return res.ok ? res.json() : null;
+};
+
 const run = async () => {
   const candidates = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+  // Keep decisions already made on the server (re-pushing must not reset them).
+  const existing = (await getJson('/api/inventory/facebook/candidates')) || [];
+  const decided = new Map(
+    existing
+      .filter((entry) => entry.decision || entry.imported)
+      .map((entry) => [entry.thread, entry])
+  );
+  for (const candidate of candidates) {
+    const prior = decided.get(candidate.thread);
+    if (prior) {
+      candidate.decision = prior.decision;
+      candidate.imported = prior.imported;
+      if (prior.price !== undefined && prior.price !== '') candidate.price = prior.price;
+      if (prior.address) candidate.address = prior.address;
+    }
+  }
+
   const res = await fetch(`${BASE}/api/inventory/facebook/candidates`, {
     method: 'POST',
     headers: { 'x-inventory-key': KEY, 'Content-Type': 'application/json' },
