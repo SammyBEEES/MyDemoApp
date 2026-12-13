@@ -257,21 +257,22 @@ export default function AddItemScreen({ route, navigation }) {
       return;
     }
 
-    setSaving(true);
-    try {
-      const { queued } = await persistItem(snapshot);
-      if (queued) {
-        Alert.alert(
-          'Saved on this phone',
-          'The server is unreachable, so this item is waiting to upload. Open Pending Uploads from the My Boxes screen when the server is back.'
-        );
-      }
-      navigation.goBack();
-    } catch (error) {
-      Alert.alert('Error', error.message || 'Failed to save item');
-    } finally {
-      setSaving(false);
-    }
+    // Single save also runs in the background: leave immediately, report later.
+    navigation.goBack();
+    setPendingSaves((count) => count + 1);
+    persistItem(snapshot)
+      .then(({ queued }) => {
+        if (queued) {
+          Alert.alert(
+            'Saved on this phone',
+            'The server was unreachable, so this item is waiting to upload. Open Pending Uploads from the My Boxes screen.'
+          );
+        }
+      })
+      .catch((error) => {
+        Alert.alert('Could not save item', error.message || 'Try again.');
+      })
+      .finally(() => setPendingSaves((count) => Math.max(0, count - 1)));
   };
 
   const resetForm = () => {
