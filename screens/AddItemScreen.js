@@ -39,6 +39,7 @@ export default function AddItemScreen({ route, navigation }) {
   const [specifics, setSpecifics] = useState({});
   const [originalName, setOriginalName] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [pendingSaves, setPendingSaves] = useState(0);
   const [productSearchOpen, setProductSearchOpen] = useState(false);
   const [productQuery, setProductQuery] = useState('');
   const [productResults, setProductResults] = useState([]);
@@ -169,66 +170,101 @@ export default function AddItemScreen({ route, navigation }) {
     }
   };
 
+  const persistItem = async (snapshot) => {
+    await initDB();
+
+    // One-off buy: no purchase chosen but an amount entered, so create a
+    // matching purchase automatically (keeps cost basis and mileage intact).
+    let effectivePurchaseId = snapshot.purchaseId || null;
+    if (snapshot.paid !== null && snapshot.paid > 0 && !effectivePurchaseId) {
+      const created = await saveNewPurchase(
+        {
+          name: snapshot.name,
+          cost: snapshot.paid,
+          quantity: snapshot.quantity,
+          purchaseDate: Date.now(),
+          notes: 'Created automatically when adding a single item',
+        },
+        []
+      );
+      effectivePurchaseId = created?.id || null;
+    }
+
+    const { queued } = await saveNewItem(
+      {
+        boxId: snapshot.boxId || null,
+        purchaseId: effectivePurchaseId,
+        name: snapshot.name,
+        description: snapshot.description,
+        quantity: snapshot.quantity,
+        category: snapshot.category,
+        barcode: snapshot.barcode,
+        condition: snapshot.condition,
+        specifics: snapshot.specifics,
+        originalName: snapshot.originalName || null,
+      },
+      snapshot.photos
+    );
+    await rememberBox(snapshot.boxId);
+    return { queued };
+  };
+
   const save = async (stay = false) => {
     if (!name.trim()) {
       Alert.alert('Missing name', 'Please enter a name');
       return;
     }
     if (saving) return;
+
+    const parsedPaid = paid.trim() ? parseFloat(paid) : null;
+    if (parsedPaid !== null && (!Number.isFinite(parsedPaid) || parsedPaid < 0)) {
+      Alert.alert('Invalid amount', 'Enter what you paid as a number.');
+      return;
+    }
+
+    const snapshot = {
+      boxId,
+      purchaseId,
+      name: name.trim(),
+      description: description.trim(),
+      quantity: parseInt(quantity, 10) || 1,
+      category: category.trim(),
+      barcode: barcode.trim(),
+      condition,
+      specifics,
+      originalName,
+      paid: parsedPaid,
+      photos: [...photos],
+    };
+
+    if (stay) {
+      // Reset immediately and save in the background so the next item can start.
+      resetForm();
+      setPendingSaves((count) => count + 1);
+      persistItem(snapshot)
+        .then(({ queued }) => {
+          if (queued) {
+            Alert.alert(
+              'Saved on this phone',
+              'The server was unreachable, so an item is waiting to upload. Open Pending Uploads from the My Boxes screen.'
+            );
+          }
+        })
+        .catch((error) => {
+          Alert.alert('Could not save item', error.message || 'Try again.');
+        })
+        .finally(() => setPendingSaves((count) => Math.max(0, count - 1)));
+      return;
+    }
+
     setSaving(true);
     try {
-      await initDB();
-      const parsedPaid = paid.trim() ? parseFloat(paid) : null;
-      if (parsedPaid !== null && (!Number.isFinite(parsedPaid) || parsedPaid < 0)) {
-        Alert.alert('Invalid amount', 'Enter what you paid as a number.');
-        return;
-      }
-
-      // One-off buy: no purchase chosen but an amount entered, so create a
-      // matching purchase automatically (keeps cost basis and mileage intact).
-      let effectivePurchaseId = purchaseId || null;
-      if (parsedPaid !== null && parsedPaid > 0 && !effectivePurchaseId) {
-        const units = parseInt(quantity, 10) || 1;
-        const created = await saveNewPurchase(
-          {
-            name: name.trim(),
-            cost: parsedPaid,
-            quantity: units,
-            purchaseDate: Date.now(),
-            notes: 'Created automatically when adding a single item',
-          },
-          []
-        );
-        effectivePurchaseId = created?.id || null;
-      }
-
-      const { queued } = await saveNewItem(
-        {
-          boxId: boxId || null,
-          purchaseId: effectivePurchaseId,
-          name: name.trim(),
-          description: description.trim(),
-          quantity: parseInt(quantity, 10) || 1,
-          category: category.trim(),
-          barcode: barcode.trim(),
-          condition,
-          specifics,
-          originalName: originalName || null,
-        },
-        photos
-      );
-      await rememberBox(boxId);
-
+      const { queued } = await persistItem(snapshot);
       if (queued) {
         Alert.alert(
           'Saved on this phone',
           'The server is unreachable, so this item is waiting to upload. Open Pending Uploads from the My Boxes screen when the server is back.'
         );
-      }
-
-      if (stay) {
-        resetForm();
-        return;
       }
       navigation.goBack();
     } catch (error) {
@@ -515,6 +551,9 @@ export default function AddItemScreen({ route, navigation }) {
       />
       </ScrollView>
 
+      {pendingSaves > 0 ? (
+        <Text style={styles.pendingText}>Saving {pendingSaves} item(s)…</Text>
+      ) : null}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10 }]}>
         <View style={styles.bottomRow}>
           <Pressable style={styles.quickButton} onPress={() => setScannerVisible(true)}>
@@ -563,6 +602,7 @@ const createStyles = (colors) =>
       borderTopColor: colors.border,
     },
     bottomRow: { flexDirection: 'row', gap: 12 },
+    pendingText: { color: colors.muted, fontSize: 12, textAlign: 'center', paddingBottom: 6 },
     saveButton: { backgroundColor: '#2e7d32' },
     title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
     quickRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
