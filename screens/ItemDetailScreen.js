@@ -16,6 +16,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchaseForItem, recordSale, updateItem } from '../services/inventoryRepo';
 import BarcodeScanner from '../components/BarcodeScanner';
+import PhotoPicker from '../components/PhotoPicker';
+import { uploadPhotoList } from '../services/imageStorage';
 import { Alert } from '../services/alert';
 import { ebayListingUrl, ebayCompsUrl } from '../services/ebayLinks';
 import { useTheme } from '../theme/ThemeProvider';
@@ -51,6 +53,12 @@ export default function ItemDetailScreen({ route, navigation }) {
   const [saving, setSaving] = useState(false);
   const [barcodeValue, setBarcodeValue] = useState(item?.barcode || '');
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [photos, setPhotos] = useState(() => {
+    if (Array.isArray(item?.photos) && item.photos.length) return item.photos;
+    return item?.imageUri ? [item.imageUri] : [];
+  });
+  const [photosOpen, setPhotosOpen] = useState(false);
+  const [savingPhotos, setSavingPhotos] = useState(false);
 
   const openSale = () => {
     setSaleChannel('local');
@@ -70,6 +78,21 @@ export default function ItemDetailScreen({ route, navigation }) {
   };
 
   const netProceeds = money(salePrice) + money(shippingCharged) - money(fees) - money(shippingCost);
+
+  const savePhotos = async () => {
+    if (savingPhotos) return;
+    setSavingPhotos(true);
+    try {
+      const { uris } = await uploadPhotoList(photos, 'items');
+      await updateItem(item.id, { photoUris: uris, imageUri: uris[0] || null });
+      setPhotos(uris);
+      setPhotosOpen(false);
+    } catch (error) {
+      Alert.alert('Could not save photos', error.message || 'Try again.');
+    } finally {
+      setSavingPhotos(false);
+    }
+  };
 
   const saveSale = async () => {
     if (saving) return;
@@ -149,9 +172,9 @@ export default function ItemDetailScreen({ route, navigation }) {
   return (
     <>
     <ScrollView contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}>
-      {(item.photos?.length ? item.photos : item.imageUri ? [item.imageUri] : []).length > 0 ? (
+      {photos.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.gallery}>
-          {(item.photos?.length ? item.photos : [item.imageUri]).map((uri, index) => (
+          {photos.map((uri, index) => (
             <Image key={`${uri}-${index}`} source={{ uri }} style={styles.galleryImage} />
           ))}
         </ScrollView>
@@ -229,6 +252,10 @@ export default function ItemDetailScreen({ route, navigation }) {
           onPress={() => navigation.navigate('Marketplace', { item })}
         />
         <Button title="Link to eBay Listing" onPress={() => navigation.navigate('LinkEbay', { item })} />
+        <Button
+          title={photos.length ? 'Edit photos' : 'Add photos'}
+          onPress={() => setPhotosOpen(true)}
+        />
         <Button title={barcodeValue ? 'Change barcode' : 'Set barcode'} onPress={() => setScannerOpen(true)} />
         <Button title="Mark as Sold" color="#2e7d32" onPress={openSale} />
         <Button title="Back" onPress={() => navigation.goBack()} />
@@ -353,6 +380,29 @@ export default function ItemDetailScreen({ route, navigation }) {
         </View>
       </View>
     </Modal>
+    <Modal
+      visible={photosOpen}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setPhotosOpen(false)}
+    >
+      <View style={styles.modalBg}>
+        <View style={styles.modal}>
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            <Text style={styles.modalTitle}>Photos</Text>
+            <PhotoPicker photos={photos} onChange={setPhotos} label="Item photos" />
+            <Button
+              title={savingPhotos ? 'Saving...' : 'Save photos'}
+              onPress={savePhotos}
+              disabled={savingPhotos}
+            />
+            <View style={styles.modalSpacer} />
+            <Button title="Cancel" onPress={() => setPhotosOpen(false)} />
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
+
     <BarcodeScanner
       visible={scannerOpen}
       onClose={() => setScannerOpen(false)}
@@ -441,4 +491,5 @@ const createStyles = (colors) =>
     channelTextActive: { color: colors.primary },
     net: { color: colors.text, fontWeight: '700', fontSize: 16, marginTop: 4, marginBottom: 12 },
     modalActions: { gap: 10 },
+    modalSpacer: { height: 10 },
   });
