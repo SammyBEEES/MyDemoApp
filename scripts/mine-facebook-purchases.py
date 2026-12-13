@@ -82,11 +82,17 @@ def parse_thread(path):
     messages = []
     pending = []
     started = False
+    header_images = []
     for line in lines:
         if TIMESTAMP.match(line):
             if not started:
                 # The lines before the first timestamp are the export header
                 # (thread title, generation date, group photo) - not messages.
+                header_images = [
+                    os.path.basename(part.replace(IMG_MARK, "").strip())
+                    for part in pending
+                    if part.startswith(IMG_MARK)
+                ]
                 started = True
                 pending = []
                 continue
@@ -242,6 +248,15 @@ def parse_thread(path):
 
     snippet = " | ".join(m["body"][:90] for m in messages[-3:])[:240]
 
+    # Card thumbnail: the thread/listing image if there is one, else the first
+    # photo anyone sent.
+    photo = header_images[0] if header_images else ""
+    if not photo:
+        for message in messages:
+            if message.get("img"):
+                photo = message["img"][0]
+                break
+
     # Compact transcript so the review page can show the conversation.
     transcript = [
         {"w": m["when"], "s": m["sender"], "t": m["body"][:400], "img": m.get("img") or []}
@@ -270,6 +285,7 @@ def parse_thread(path):
             + min(message_count, 12) / 2
         ),
         "snippet": snippet,
+        "photo": photo,
         "transcript": transcript,
         "thread": os.path.basename(os.path.dirname(path)),
     }
@@ -310,6 +326,7 @@ def main():
         "messages",
         "signals",
         "snippet",
+        "photo",
         "transcript",
         "thread",
     ]

@@ -201,6 +201,20 @@ export default function FacebookReviewScreen() {
     const reviewed = Boolean(item.decision);
     return (
       <View style={styles.card}>
+        <View style={styles.cardTop}>
+          {item.photo ? (
+            <Image
+              style={styles.cardThumb}
+              source={{
+                uri: `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
+                  item.thread
+                )}/${encodeURIComponent(item.photo)}`,
+              }}
+            />
+          ) : (
+            <View style={[styles.cardThumb, styles.cardThumbEmpty]} />
+          )}
+          <View style={styles.cardBody}>
         <View style={styles.metaRow}>
           <Text style={styles.who}>{item.counterparty || 'Unknown'}</Text>
           <Text style={styles.when}>{item.date || ''}</Text>
@@ -216,6 +230,9 @@ export default function FacebookReviewScreen() {
         <TouchableOpacity onPress={() => openTranscript(item)}>
           <Text style={styles.link}>Open conversation</Text>
         </TouchableOpacity>
+
+          </View>
+        </View>
 
         <View style={styles.priceRow}>
           <Text style={styles.priceLabel}>Price</Text>
@@ -475,6 +492,10 @@ const createStyles = (colors) =>
       padding: 14,
       marginBottom: 12,
     },
+    cardTop: { flexDirection: 'row', gap: 12, marginBottom: 8 },
+    cardThumb: { width: 64, height: 64, borderRadius: 8, backgroundColor: '#00000011' },
+    cardThumbEmpty: { backgroundColor: '#00000008' },
+    cardBody: { flex: 1 },
     metaRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
     who: { color: colors.muted, fontWeight: '700' },
     when: { color: colors.muted, fontSize: 12 },
