@@ -94,6 +94,13 @@ export default function FacebookReviewScreen() {
   }, [candidates]);
 
   const decide = async (candidate, decision) => {
+    // Optimistic: update the row immediately, then persist in the background.
+    const previous = candidate.decision || null;
+    setCandidates((current) =>
+      current.map((entry) =>
+        entry.thread === candidate.thread ? { ...entry, decision } : entry
+      )
+    );
     try {
       await decideFacebookCandidate({
         thread: candidate.thread,
@@ -101,12 +108,12 @@ export default function FacebookReviewScreen() {
         price: prices[candidate.thread] ?? candidate.price ?? '',
         address: candidate.address || '',
       });
+    } catch (error) {
       setCandidates((current) =>
         current.map((entry) =>
-          entry.thread === candidate.thread ? { ...entry, decision } : entry
+          entry.thread === candidate.thread ? { ...entry, decision: previous } : entry
         )
       );
-    } catch (error) {
       Alert.alert('Could not save', error.message || 'Try again.');
     }
   };
