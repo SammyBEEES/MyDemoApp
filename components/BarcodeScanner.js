@@ -81,7 +81,7 @@ function ScannerModal({ onClose, onScanned }) {
         <View pointerEvents="none" style={styles.overlay}>
           <View style={styles.frame} />
           <Text style={styles.hint}>
-            {scanned ? 'Barcode captured' : 'Point the camera at a barcode'}
+            {scanned ? 'Barcode captured' : 'Fill the box with the barcode'}
           </Text>
           <Text style={styles.hintSmall}>
             Blurry or not locking? Step back and use the zoom buttons.
@@ -118,7 +118,7 @@ function ScannerModal({ onClose, onScanned }) {
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <Modal visible animationType="fade" onRequestClose={onClose}>
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <Text style={styles.title}>Scan Barcode</Text>
@@ -165,8 +165,8 @@ const createStyles = (colors) =>
       justifyContent: 'center',
     },
     frame: {
-      width: '75%',
-      height: 180,
+      width: '86%',
+      height: 230,
       borderWidth: 2,
       borderColor: '#fff',
       borderRadius: 12,

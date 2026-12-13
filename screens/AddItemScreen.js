@@ -81,6 +81,16 @@ export default function AddItemScreen({ route, navigation }) {
     loadOptions();
   }, [loadOptions]);
 
+  // Scan-first workflow: open the scanner when the screen opens empty.
+  useEffect(() => {
+    if (!route?.params?.barcode && !route?.params?.name) {
+      const timer = setTimeout(() => setScannerVisible(true), 350);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const selectedBox = boxes.find((box) => box.id === boxId) || null;
   const selectedPurchase = purchases.find((purchase) => purchase.id === purchaseId) || null;
 
@@ -285,15 +295,17 @@ export default function AddItemScreen({ route, navigation }) {
       contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.title}>Add Item</Text>
       {purchaseName ? <Text style={styles.hint}>Adding to purchase: {purchaseName}</Text> : null}
 
       <View style={styles.quickRow}>
-        <Pressable style={styles.quickButton} onPress={() => setScannerVisible(true)}>
-          <Text style={styles.quickText}>Scan barcode</Text>
-        </Pressable>
         <Pressable style={styles.quickButton} onPress={takePhotoQuick}>
           <Text style={styles.quickText}>Take photo</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.quickButton, styles.quickButtonAlt]}
+          onPress={() => setScannerVisible(true)}
+        >
+          <Text style={[styles.quickText, styles.quickTextAlt]}>Scan barcode</Text>
         </Pressable>
       </View>
 
@@ -546,15 +558,22 @@ const createStyles = (colors) =>
   StyleSheet.create({
     container: { padding: 16, backgroundColor: colors.background },
     title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
-    quickRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+    quickRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
     quickButton: {
       flex: 1,
       backgroundColor: colors.primary,
-      borderRadius: 10,
-      paddingVertical: 16,
+      borderRadius: 12,
+      paddingVertical: 26,
       alignItems: 'center',
+      justifyContent: 'center',
     },
-    quickText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+    quickButtonAlt: {
+      backgroundColor: colors.card,
+      borderWidth: 2,
+      borderColor: colors.primary,
+    },
+    quickText: { color: '#fff', fontWeight: '800', fontSize: 18 },
+    quickTextAlt: { color: colors.primary },
     nameInput: { fontSize: 16, fontWeight: '600' },
     barcodeLine: { color: colors.muted, fontSize: 12, marginBottom: 10 },
     detailsToggle: { paddingVertical: 12, alignItems: 'center' },
