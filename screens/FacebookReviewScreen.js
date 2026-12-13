@@ -1,7 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
+  Image,
   FlatList,
   TextInput,
   TouchableOpacity,
@@ -18,6 +19,7 @@ import {
   decideFacebookCandidate,
   importFacebookKept,
 } from '../services/facebookReview';
+import { getServerConfig } from '../services/serverConfig';
 import { Alert } from '../services/alert';
 import { useTheme } from '../theme/ThemeProvider';
 
@@ -41,6 +43,13 @@ export default function FacebookReviewScreen() {
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [importing, setImporting] = useState(false);
   const transcriptRef = useRef(null);
+  const [baseUrl, setBaseUrl] = useState('');
+
+  useEffect(() => {
+    getServerConfig()
+      .then((config) => setBaseUrl(String(config.url || '').replace(/\/+$/, '')))
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -262,6 +271,17 @@ export default function FacebookReviewScreen() {
                         <Text style={[styles.messageText, mine && styles.messageTextMine]}>
                           {message.t}
                         </Text>
+                        {(message.img || []).map((file) => (
+                          <Image
+                            key={file}
+                            style={styles.messageImage}
+                            source={{
+                              uri: `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
+                                transcript?.thread || ''
+                              )}/${encodeURIComponent(file)}`,
+                            }}
+                          />
+                        ))}
                       </View>
                     </View>
                   );
@@ -395,6 +415,7 @@ const createStyles = (colors) =>
     messageMetaMine: { color: 'rgba(255,255,255,0.85)', textAlign: 'right' },
     messageText: { color: colors.text, fontSize: 16, lineHeight: 22 },
     messageTextMine: { color: '#ffffff' },
+    messageImage: { width: 200, height: 150, borderRadius: 10, marginTop: 8, backgroundColor: '#00000022' },
     close: { marginTop: 10, alignItems: 'center', paddingVertical: 10 },
     closeText: { color: colors.primary, fontWeight: '700' },
   });

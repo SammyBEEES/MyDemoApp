@@ -50,10 +50,19 @@ PICKUP_WORDS = re.compile(
 )
 
 
+IMG_MARK = "@@IMG@@"
+
+
 def visible_lines(path):
     doc = open(path, encoding="utf8", errors="ignore").read()
     start = doc.find("<body")
     body = doc[start:] if start != -1 else doc
+    # Keep image sources as markers so they can be attached to messages.
+    body = re.sub(
+        r'<img[^>]*?src="([^"]+)"[^>]*>',
+        lambda m: f"\n{IMG_MARK}{m.group(1)}\n",
+        body,
+    )
     text = html_lib.unescape(re.sub(r"<[^>]+>", "\n", body))
     return [line.strip() for line in text.split("\n") if line.strip()]
 
@@ -76,9 +85,18 @@ def parse_thread(path):
         if TIMESTAMP.match(line):
             if pending:
                 sender = pending[0]
-                body = " ".join(pending[1:]).strip()
-                if body and not SYSTEM.search(body):
-                    messages.append({"sender": sender, "body": body, "when": line})
+                images = [
+                    os.path.basename(part.replace(IMG_MARK, "").strip())
+                    for part in pending[1:]
+                    if part.startswith(IMG_MARK)
+                ]
+                body = " ".join(
+                    part for part in pending[1:] if not part.startswith(IMG_MARK)
+                ).strip()
+                if (body or images) and not SYSTEM.search(body):
+                    messages.append(
+                        {"sender": sender, "body": body, "when": line, "img": images}
+                    )
             pending = []
         else:
             pending.append(line)
@@ -219,7 +237,7 @@ def parse_thread(path):
 
     # Compact transcript so the review page can show the conversation.
     transcript = [
-        {"w": m["when"], "s": m["sender"], "t": m["body"][:400]}
+        {"w": m["when"], "s": m["sender"], "t": m["body"][:400], "img": m.get("img") or []}
         for m in messages
     ]
 

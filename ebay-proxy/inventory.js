@@ -304,7 +304,12 @@ const validPurchaseId = (value) =>
 
 // The photo board is a browser page: it cannot send the key header, and its
 // <img> tags cannot either. Those two routes are read-only and tailnet-only.
-const PUBLIC_PREFIXES = ['/marketplace/photos', '/marketplace/image', '/facebook/review'];
+const PUBLIC_PREFIXES = [
+  '/marketplace/photos',
+  '/marketplace/image',
+  '/facebook/review',
+  '/facebook/photo',
+];
 
 const requireKey = (req, res, next) => {
   if (PUBLIC_PREFIXES.some((prefix) => req.path.startsWith(prefix))) {
@@ -655,6 +660,15 @@ export const createInventoryRouter = () => {
     }
     writeCandidates(list);
     res.json({ ok: true, created, skipped });
+  });
+
+  router.get('/facebook/photo/:thread/:file', (req, res) => {
+    const dir = path.join(DATA_DIR, 'facebook-photos', path.basename(req.params.thread));
+    const full = path.join(dir, path.basename(req.params.file));
+    if (!full.startsWith(dir)) return res.status(400).send('Invalid path');
+    if (!fs.existsSync(full)) return res.status(404).send('Not found');
+    res.set('Cache-Control', 'public, max-age=604800');
+    res.sendFile(full);
   });
 
   router.get('/facebook/candidates', (req, res) => {
