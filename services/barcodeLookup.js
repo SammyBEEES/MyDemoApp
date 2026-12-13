@@ -202,6 +202,43 @@ const searchEbayCatalog = async (text) => {
   }
 };
 
+// All plausible matches for a barcode. eBay's GTIN filter is fuzzy in
+// practice, so a scan can return several unrelated sets; the caller lets the
+// user pick instead of trusting the first result.
+export const lookupBarcodeOptions = async (barcode) => {
+  const code = String(barcode || '').trim();
+  if (!code) return [];
+  try {
+    const base = await getEbayProxyUrl();
+    const res = await fetch(`${base}/api/ebay/catalog?gtin=${encodeURIComponent(code)}`, {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const results = (data?.results || []).filter((entry) => entry?.name);
+      if (results.length) {
+        return results.map((entry) => {
+          const setNumber = setNumberFromTitle(entry.name);
+          return {
+            barcode: code,
+            name: simplifyItemName(entry.name, { 'Set Number': setNumber }),
+            originalName: entry.name,
+            description: '',
+            category: entry.category || '',
+            imageUrl: entry.imageUrl || null,
+            source: 'eBay catalog',
+            specifics: setNumber ? { 'Set Number': setNumber } : {},
+          };
+        });
+      }
+    }
+  } catch {
+    // fall through to the other sources
+  }
+  const single = await lookupProduct(code);
+  return single ? [single] : [];
+};
+
 // Free-text product search (used when an item has no barcode to scan).
 export const searchProducts = async (query) => {
   const text = String(query || '').trim();

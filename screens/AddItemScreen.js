@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initDB } from '../db/init';
 import { getAllBoxes, getPurchases } from '../services/inventoryRepo';
 import { saveNewItem, saveNewPurchase } from '../services/capture';
-import { lookupProduct, searchProducts } from '../services/barcodeLookup';
+import { lookupProduct, searchProducts, lookupBarcodeOptions } from '../services/barcodeLookup';
 import BarcodeScanner from '../components/BarcodeScanner';
 import PhotoPicker from '../components/PhotoPicker';
 import { useTheme } from '../theme/ThemeProvider';
@@ -39,6 +39,8 @@ export default function AddItemScreen({ route, navigation }) {
   const [specifics, setSpecifics] = useState({});
   const [originalName, setOriginalName] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [scanOptions, setScanOptions] = useState([]);
+  const [scanOptionsOpen, setScanOptionsOpen] = useState(false);
   const [pendingSaves, setPendingSaves] = useState(0);
   const [productSearchOpen, setProductSearchOpen] = useState(false);
   const [productQuery, setProductQuery] = useState('');
@@ -124,13 +126,21 @@ export default function AddItemScreen({ route, navigation }) {
     setLookingUp(true);
     setLookupStatus('Looking up product...');
     try {
-      const product = await lookupProduct(trimmed);
-      if (!product) {
+      const options = await lookupBarcodeOptions(trimmed);
+      if (options.length === 0) {
         setLookupStatus('No product info found. You can fill in the details manually.');
         return;
       }
-      applyProduct(product);
-      setLookupStatus(product.source ? `Filled in details from ${product.source}.` : 'Filled in details.');
+      if (options.length === 1) {
+        applyProduct(options[0]);
+        setLookupStatus(
+          options[0].source ? `Filled in details from ${options[0].source}.` : 'Filled in details.'
+        );
+        return;
+      }
+      setScanOptions(options);
+      setScanOptionsOpen(true);
+      setLookupStatus(`${options.length} possible matches — pick the right one.`);
     } catch {
       setLookupStatus('Product lookup failed. You can fill in the details manually.');
     } finally {
@@ -451,6 +461,43 @@ export default function AddItemScreen({ route, navigation }) {
           </View>
         </View>
       ) : null}
+
+      <Modal
+        visible={scanOptionsOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setScanOptionsOpen(false)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Which one is it?</Text>
+            <FlatList
+              data={scanOptions}
+              keyExtractor={(option, index) => `${option.name}-${index}`}
+              renderItem={({ item: option }) => (
+                <Pressable
+                  style={styles.option}
+                  onPress={() => {
+                    applyProduct(option);
+                    setScanOptionsOpen(false);
+                    setLookupStatus(`Filled in details from ${option.source || 'the catalog'}.`);
+                  }}
+                >
+                  <Text style={styles.optionName} numberOfLines={2}>
+                    {option.name}
+                  </Text>
+                  {option.category ? (
+                    <Text style={styles.optionMeta} numberOfLines={1}>
+                      {option.category}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              )}
+            />
+            <Button title="None of these" onPress={() => setScanOptionsOpen(false)} />
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={activePicker !== null}
