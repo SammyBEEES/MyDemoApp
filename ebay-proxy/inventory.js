@@ -657,6 +657,21 @@ export const createInventoryRouter = () => {
     res.json({ ok: true, created, skipped });
   });
 
+  router.get('/facebook/candidates', (req, res) => {
+    const list = readCandidates();
+    // Transcripts are fetched per-thread so the list stays small.
+    res.json(
+      list.map(({ transcript, ...rest }) => rest)
+    );
+  });
+
+  router.get('/facebook/transcript/:thread', (req, res) => {
+    const list = readCandidates();
+    const entry = list.find((candidate) => candidate.thread === req.params.thread);
+    if (!entry) return res.status(404).json({ error: 'Unknown thread' });
+    res.json({ transcript: entry.transcript || [] });
+  });
+
   router.get('/facebook/review', (req, res) => {
     const list = readCandidates();
     const include = String(req.query.include || '');

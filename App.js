@@ -26,6 +26,7 @@ import MarketplaceScreen from './screens/MarketplaceScreen';
 import MarketplaceExportScreen from './screens/MarketplaceExportScreen';
 import RecordSaleScreen from './screens/RecordSaleScreen';
 import EditItemScreen from './screens/EditItemScreen';
+import FacebookReviewScreen from './screens/FacebookReviewScreen';
 import ServerSetupScreen from './screens/ServerSetupScreen';
 import { ServerProvider, useServer } from './contexts/ServerContext';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -37,6 +38,7 @@ const TAB_LABELS = {
   Boxes: 'Boxes',
   Purchases: 'Buy',
   CompletedOrders: 'Sales',
+  Facebook: 'Inbox',
   Reports: 'Reports',
   Settings: 'Settings',
 };
@@ -45,6 +47,7 @@ const TAB_ICONS = {
   Purchases: '$',
   Boxes: '□',
   CompletedOrders: '↑',
+  Facebook: '✉',
   Reports: '∑',
   Settings: '≡',
 };
@@ -112,6 +115,11 @@ function MainTabs() {
         name="CompletedOrders"
         component={CompletedOrdersScreen}
         options={{ title: 'eBay Sales', tabBarLabel: 'Sales' }}
+      />
+      <Tab.Screen
+        name="Facebook"
+        component={FacebookReviewScreen}
+        options={{ title: 'Facebook messages', tabBarLabel: 'Inbox' }}
       />
       <Tab.Screen
         name="Reports"
