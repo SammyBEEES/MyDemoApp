@@ -103,6 +103,12 @@ export default function AddItemScreen({ route, navigation }) {
     }
   };
 
+  const openProductSearch = () => {
+    setProductQuery('');
+    setProductResults([]);
+    setProductSearchOpen(true);
+  };
+
   const runProductSearch = async () => {
     const query = productQuery.trim();
     if (!query || searchingProduct) return;
@@ -343,7 +349,7 @@ export default function AddItemScreen({ route, navigation }) {
           value={name}
           onChangeText={setName}
         />
-        <Button title="Search" onPress={() => setProductSearchOpen(true)} />
+        <Button title="Search" onPress={openProductSearch} />
       </View>
       {barcode ? <Text style={styles.barcodeLine}>Barcode {barcode}</Text> : null}
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
@@ -352,7 +358,7 @@ export default function AddItemScreen({ route, navigation }) {
           <Text style={styles.linkText}>Not it? Choose from {scanOptions.length} matches</Text>
         </Pressable>
       ) : null}
-      <Pressable onPress={() => setProductSearchOpen(true)} hitSlop={8} style={styles.linkRow}>
+      <Pressable onPress={openProductSearch} hitSlop={8} style={styles.linkRow}>
         <Text style={styles.linkText}>Search eBay by title</Text>
       </Pressable>
 
@@ -751,7 +757,7 @@ const createStyles = (colors) =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },
+    modalTitle: { fontSize: 24, fontWeight: '800', color: colors.text, marginBottom: 12 },
     modalEmpty: { color: colors.muted, marginBottom: 12 },
     option: {
       padding: 12,
