@@ -291,23 +291,12 @@ export default function AddItemScreen({ route, navigation }) {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}
-      keyboardShouldPersistTaps="handled"
-    >
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[styles.container, { paddingBottom: 24 }]}
+        keyboardShouldPersistTaps="handled"
+      >
       {purchaseName ? <Text style={styles.hint}>Adding to purchase: {purchaseName}</Text> : null}
-
-      <View style={styles.quickRow}>
-        <Pressable style={styles.quickButton} onPress={takePhotoQuick}>
-          <Text style={styles.quickText}>Take photo</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.quickButton, styles.quickButtonAlt]}
-          onPress={() => setScannerVisible(true)}
-        >
-          <Text style={[styles.quickText, styles.quickTextAlt]}>Scan barcode</Text>
-        </Pressable>
-      </View>
 
       <TextInput
         style={[styles.input, styles.nameInput]}
@@ -550,13 +539,36 @@ export default function AddItemScreen({ route, navigation }) {
         onClose={() => setScannerVisible(false)}
         onScanned={handleScanned}
       />
-    </ScrollView>
+      </ScrollView>
+
+      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10 }]}>
+        <Pressable style={styles.quickButton} onPress={() => setScannerVisible(true)}>
+          <Text style={styles.quickText}>Scan</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.quickButton, styles.quickButtonAlt]}
+          onPress={takePhotoQuick}
+        >
+          <Text style={[styles.quickText, styles.quickTextAlt]}>Take photo</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
 const createStyles = (colors) =>
   StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
     container: { padding: 16, backgroundColor: colors.background },
+    bottomBar: {
+      flexDirection: 'row',
+      gap: 12,
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      backgroundColor: colors.background,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
     title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
     quickRow: { flexDirection: 'row', gap: 12, marginBottom: 14 },
     quickButton: {
