@@ -568,21 +568,8 @@ export default function AddItemScreen({ route, navigation }) {
           </Pressable>
         </View>
         <View style={styles.bottomRow}>
-          <Pressable
-            style={[styles.quickButton, styles.saveButton]}
-            onPress={() => save(false)}
-            disabled={saving}
-          >
-            <Text style={styles.quickText}>{saving ? 'Saving...' : 'Save'}</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.quickButton, styles.quickButtonAlt]}
-            onPress={() => save(true)}
-            disabled={saving}
-          >
-            <Text style={[styles.quickText, styles.quickTextAlt]}>
-              {saving ? 'Saving...' : 'Save & Add Another'}
-            </Text>
+          <Pressable style={[styles.quickButton, styles.saveButton]} onPress={() => save(true)}>
+            <Text style={styles.quickText}>Save & Add Another</Text>
           </Pressable>
         </View>
       </View>

@@ -158,7 +158,18 @@ function AppNavigator() {
       >
         <Stack.Screen name="Tabs" component={MainTabs} options={{ headerShown: false }} />
         <Stack.Screen name="BoxItems" component={BoxItemsScreen} options={{ title: 'Box Items' }} />
-        <Stack.Screen name="AddItem" component={AddItemScreen} options={{ title: 'Add Item' }} />
+        <Stack.Screen
+          name="AddItem"
+          component={AddItemScreen}
+          options={({ navigation }) => ({
+            title: 'Add Item',
+            headerRight: () => (
+              <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={{ paddingHorizontal: 6 }}>
+                <Text style={{ color: '#888', fontSize: 24, fontWeight: '600' }}>✕</Text>
+              </TouchableOpacity>
+            ),
+          })}
+        />
         <Stack.Screen
           name="PurchaseDetail"
           component={PurchaseDetailScreen}
