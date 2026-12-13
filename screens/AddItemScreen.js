@@ -81,16 +81,6 @@ export default function AddItemScreen({ route, navigation }) {
     loadOptions();
   }, [loadOptions]);
 
-  // Scan-first workflow: open the scanner when the screen opens empty.
-  useEffect(() => {
-    if (!route?.params?.barcode && !route?.params?.name) {
-      const timer = setTimeout(() => setScannerVisible(true), 350);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const selectedBox = boxes.find((box) => box.id === boxId) || null;
   const selectedPurchase = purchases.find((purchase) => purchase.id === purchaseId) || null;
 
