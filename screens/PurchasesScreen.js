@@ -408,16 +408,25 @@ export default function PurchasesScreen({ navigation }) {
               value={pickupAddress}
               onChangeText={setPickupAddress}
             />
-            <TouchableOpacity
-              style={styles.checkRow}
-              onPress={() => setOneWay((value) => !value)}
-              activeOpacity={0.7}
-            >
-              <View style={[styles.checkbox, oneWay && styles.checkboxOn]}>
-                {oneWay ? <Text style={styles.checkMark}>✓</Text> : null}
-              </View>
-              <Text style={styles.checkLabel}>One way — not driving back to the start</Text>
-            </TouchableOpacity>
+            <View style={styles.toggleRow}>
+              {[
+                { key: false, label: 'Round trip' },
+                { key: true, label: 'One way' },
+              ].map((option) => (
+                <TouchableOpacity
+                  key={String(option.key)}
+                  style={[styles.toggleOption, oneWay === option.key && styles.toggleActive]}
+                  onPress={() => setOneWay(option.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[styles.toggleText, oneWay === option.key && styles.toggleTextActive]}
+                  >
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             {oneWay ? (
               <>
                 <Text style={styles.label}>Where you went next (optional)</Text>
@@ -432,7 +441,7 @@ export default function PurchasesScreen({ navigation }) {
             ) : null}
             <View style={styles.calcRow}>
               <Button
-                title={calculating ? 'Calculating...' : 'Calculate round-trip miles'}
+                title={calculating ? 'Calculating...' : 'Calculate trip'}
                 onPress={calculateDistance}
                 disabled={calculating}
               />
@@ -510,6 +519,18 @@ const createStyles = (colors) =>
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
     calcRow: { marginBottom: 10 },
     checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+    toggleRow: {
+      flexDirection: 'row',
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: 'hidden',
+      marginBottom: 10,
+    },
+    toggleOption: { flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.card },
+    toggleActive: { backgroundColor: colors.primary },
+    toggleText: { color: colors.muted, fontWeight: '700' },
+    toggleTextActive: { color: '#fff' },
     checkbox: {
       width: 22,
       height: 22,
