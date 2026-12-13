@@ -142,7 +142,7 @@ const createStyles = (colors) =>
       borderBottomWidth: 1,
       borderBottomColor: colors.border,
     },
-    title: { fontSize: 20, fontWeight: '700', color: colors.text },
+    title: { fontSize: 24, fontWeight: '800', color: colors.text },
     center: {
       flex: 1,
       alignItems: 'center',

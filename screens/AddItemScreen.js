@@ -584,7 +584,7 @@ const createStyles = (colors) =>
     },
     quickText: { color: '#fff', fontWeight: '800', fontSize: 18 },
     quickTextAlt: { color: colors.primary },
-    nameInput: { fontSize: 16, fontWeight: '600' },
+    nameInput: { fontSize: 18, fontWeight: '700' },
     barcodeLine: { color: colors.muted, fontSize: 12, marginBottom: 10 },
     detailsToggle: {
       paddingVertical: 16,
