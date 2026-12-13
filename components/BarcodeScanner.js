@@ -102,25 +102,9 @@ function ScannerModal({ onClose, onScanned }) {
               {torch ? 'Light on' : 'Light off'}
             </Text>
           </Pressable>
-          <Pressable style={styles.control} onPress={refocus}>
-            <Text style={styles.controlText}>Refocus</Text>
+          <Pressable style={[styles.control, styles.refocus]} onPress={refocus}>
+            <Text style={styles.refocusText}>Refocus</Text>
           </Pressable>
-          {[0, 0.15, 0.3, 0.45].map((level, index) => (
-            <Pressable
-              key={level}
-              style={[styles.control, Math.abs(zoom - level) < 0.01 && styles.controlActive]}
-              onPress={() => setZoom(level)}
-            >
-              <Text
-                style={[
-                  styles.controlText,
-                  Math.abs(zoom - level) < 0.01 && styles.controlTextActive,
-                ]}
-              >
-                {index === 0 ? '1x' : `${index + 1}x`}
-              </Text>
-            </Pressable>
-          ))}
         </View>
       </View>
     );
@@ -204,5 +188,7 @@ const createStyles = (colors) =>
     },
     controlActive: { backgroundColor: 'rgba(255,255,255,0.9)' },
     controlText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+    refocus: { flex: 2, paddingVertical: 20, alignItems: 'center', justifyContent: 'center' },
+    refocusText: { color: '#fff', fontWeight: '800', fontSize: 20 },
     controlTextActive: { color: '#111' },
   });
