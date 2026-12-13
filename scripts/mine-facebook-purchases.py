@@ -81,8 +81,15 @@ def parse_thread(path):
     # Messages with their following timestamp.
     messages = []
     pending = []
+    started = False
     for line in lines:
         if TIMESTAMP.match(line):
+            if not started:
+                # The lines before the first timestamp are the export header
+                # (thread title, generation date, group photo) - not messages.
+                started = True
+                pending = []
+                continue
             if pending:
                 sender = pending[0]
                 images = [
