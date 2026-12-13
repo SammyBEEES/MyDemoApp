@@ -4,7 +4,7 @@ import { Alert } from '../services/alert';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../theme/ThemeProvider';
 
-export default function PhotoPicker({ photos, onChange, label = 'Photos (optional)' }) {
+export default function PhotoPicker({ photos, onChange, label = 'Photos (optional)', hideButtons = false }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const list = photos || [];
@@ -50,10 +50,12 @@ export default function PhotoPicker({ photos, onChange, label = 'Photos (optiona
   return (
     <View>
       <Text style={styles.label}>{label}</Text>
-      <View style={styles.buttons}>
-        <Button title="Add Photo" onPress={pickFromLibrary} />
-        <Button title="Take Photo" onPress={takePhoto} />
-      </View>
+      {hideButtons ? null : (
+        <View style={styles.buttons}>
+          <Button title="Add Photo" onPress={pickFromLibrary} />
+          <Button title="Take Photo" onPress={takePhoto} />
+        </View>
+      )}
       {list.length > 0 ? (
         <View style={styles.thumbRow}>
           {list.map((uri, index) => (

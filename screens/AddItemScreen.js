@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, Button, Image, ScrollView, StyleSheet, Pressable, Modal, FlatList } from 'react-native';
 import { Alert } from '../services/alert';
+import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { initDB } from '../db/init';
@@ -37,6 +38,7 @@ export default function AddItemScreen({ route, navigation }) {
   const [paid, setPaid] = useState('');
   const [specifics, setSpecifics] = useState({});
   const [originalName, setOriginalName] = useState('');
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [productSearchOpen, setProductSearchOpen] = useState(false);
   const [productQuery, setProductQuery] = useState('');
   const [productResults, setProductResults] = useState([]);
@@ -149,6 +151,22 @@ export default function AddItemScreen({ route, navigation }) {
         await AsyncStorage.removeItem(LAST_BOX_KEY);
       }
     } catch {}
+  };
+
+  const takePhotoQuick = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (permission.status !== 'granted') {
+        Alert.alert('Permission needed', 'Camera permission is required.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+      if (!result.canceled && result.assets?.[0]) {
+        setPhotos((current) => [...current, result.assets[0].uri]);
+      }
+    } catch {
+      Alert.alert('Error', 'Could not open the camera.');
+    }
   };
 
   const save = async (stay = false) => {
@@ -269,126 +287,28 @@ export default function AddItemScreen({ route, navigation }) {
     >
       <Text style={styles.title}>Add Item</Text>
       {purchaseName ? <Text style={styles.hint}>Adding to purchase: {purchaseName}</Text> : null}
+
+      <View style={styles.quickRow}>
+        <Pressable style={styles.quickButton} onPress={() => setScannerVisible(true)}>
+          <Text style={styles.quickText}>Scan barcode</Text>
+        </Pressable>
+        <Pressable style={styles.quickButton} onPress={takePhotoQuick}>
+          <Text style={styles.quickText}>Take photo</Text>
+        </Pressable>
+      </View>
+
       <TextInput
-        style={styles.input}
-        placeholder="Name"
+        style={[styles.input, styles.nameInput]}
+        placeholder="Item name"
         placeholderTextColor={colors.muted}
         value={name}
         onChangeText={setName}
       />
-      <TextInput
-        style={[styles.input, styles.multiline]}
-        placeholder="Description"
-        placeholderTextColor={colors.muted}
-        value={description}
-        onChangeText={setDescription}
-        multiline
-      />
-      <View style={styles.inlineRow}>
-        <View style={styles.quantityField}>
-          <Text style={styles.label}>Quantity (units)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="1"
-            placeholderTextColor={colors.muted}
-            value={quantity}
-            onChangeText={setQuantity}
-            keyboardType="numeric"
-          />
-        </View>
-        <View style={styles.categoryField}>
-          <Text style={styles.label}>Paid</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="$ (optional)"
-            placeholderTextColor={colors.muted}
-            value={paid}
-            onChangeText={setPaid}
-            keyboardType="decimal-pad"
-          />
-        </View>
-        <View style={styles.categoryField}>
-          <Text style={styles.label}>Category</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Tools"
-            placeholderTextColor={colors.muted}
-            value={category}
-            onChangeText={setCategory}
-          />
-        </View>
-      </View>
-
-      <Text style={styles.label}>Box</Text>
-      <Pressable style={styles.picker} onPress={() => openPicker('box')}>
-        <Text style={selectedBox ? styles.pickerValue : styles.pickerPlaceholder}>
-          {selectedBox ? selectedBox.name : 'None'}
-        </Text>
-        <Text style={styles.pickerHint}>Change</Text>
-      </Pressable>
-
-      <Text style={styles.label}>Purchase</Text>
-      <Pressable style={styles.picker} onPress={() => openPicker('purchase')}>
-        <Text style={selectedPurchase ? styles.pickerValue : styles.pickerPlaceholder}>
-          {selectedPurchase ? purchaseLabel(selectedPurchase) : 'None'}
-        </Text>
-        <Text style={styles.pickerHint}>Change</Text>
-      </Pressable>
-
-      <Text style={styles.label}>Barcode</Text>
-      <View style={styles.scanRow}>
-        <TextInput
-          style={[styles.input, styles.flex, styles.scanInput]}
-          placeholder="Barcode / UPC"
-          placeholderTextColor={colors.muted}
-          value={barcode}
-          onChangeText={setBarcode}
-          keyboardType="default"
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          onSubmitEditing={() => fillFromBarcode(barcode)}
-        />
-        <Button title="Scan" onPress={() => setScannerVisible(true)} />
-      </View>
-      <View style={styles.lookupRow}>
-        <Button
-          title={lookingUp ? 'Looking up...' : 'Look Up Barcode'}
-          onPress={() => fillFromBarcode(barcode)}
-          disabled={lookingUp || !barcode.trim()}
-        />
-        <Button title="Find by Name" onPress={() => setProductSearchOpen(true)} />
-      </View>
+      {barcode ? <Text style={styles.barcodeLine}>Barcode {barcode}</Text> : null}
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
-      {Object.keys(specifics).length ? (
-        <View style={styles.specificsBox}>
-          {Object.entries(specifics).map(([key, value]) => (
-            <Text key={key} style={styles.specificsText}>
-              {key}: {String(value)}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-      <Text style={styles.label}>Condition</Text>
-      <View style={styles.conditionRow}>
-        {['New', 'Used', 'For parts'].map((option) => (
-          <Pressable
-            key={option}
-            onPress={() => setCondition(option)}
-            style={[styles.conditionOption, condition === option && styles.conditionOptionActive]}
-          >
-            <Text
-              style={[
-                styles.conditionText,
-                condition === option && styles.conditionTextActive,
-              ]}
-            >
-              {option}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <PhotoPicker photos={photos} onChange={setPhotos} label="Photos" />
+
+      <PhotoPicker photos={photos} onChange={setPhotos} label="Photos" hideButtons />
+
       <View style={styles.saveRow}>
         <Button
           title={saving ? 'Saving...' : 'Save'}
@@ -401,6 +321,124 @@ export default function AddItemScreen({ route, navigation }) {
           disabled={saving}
         />
       </View>
+
+      <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((value) => !value)}>
+        <Text style={styles.detailsText}>{detailsOpen ? 'Hide details' : 'More details'}</Text>
+      </Pressable>
+
+      {detailsOpen ? (
+        <View>
+          <TextInput
+            style={[styles.input, styles.multiline]}
+            placeholder="Description"
+            placeholderTextColor={colors.muted}
+            value={description}
+            onChangeText={setDescription}
+            multiline
+          />
+          <View style={styles.inlineRow}>
+            <View style={styles.quantityField}>
+              <Text style={styles.label}>Quantity</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="1"
+                placeholderTextColor={colors.muted}
+                value={quantity}
+                onChangeText={setQuantity}
+                keyboardType="numeric"
+              />
+            </View>
+            <View style={styles.categoryField}>
+              <Text style={styles.label}>Paid</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="$"
+                placeholderTextColor={colors.muted}
+                value={paid}
+                onChangeText={setPaid}
+                keyboardType="decimal-pad"
+              />
+            </View>
+            <View style={styles.categoryField}>
+              <Text style={styles.label}>Category</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Tools"
+                placeholderTextColor={colors.muted}
+                value={category}
+                onChangeText={setCategory}
+              />
+            </View>
+          </View>
+
+          <Text style={styles.label}>Box</Text>
+          <Pressable style={styles.picker} onPress={() => openPicker('box')}>
+            <Text style={selectedBox ? styles.pickerValue : styles.pickerPlaceholder}>
+              {selectedBox ? selectedBox.name : 'None'}
+            </Text>
+            <Text style={styles.pickerHint}>Change</Text>
+          </Pressable>
+
+          <Text style={styles.label}>Purchase</Text>
+          <Pressable style={styles.picker} onPress={() => openPicker('purchase')}>
+            <Text style={selectedPurchase ? styles.pickerValue : styles.pickerPlaceholder}>
+              {selectedPurchase ? purchaseLabel(selectedPurchase) : 'None'}
+            </Text>
+            <Text style={styles.pickerHint}>Change</Text>
+          </Pressable>
+
+          <Text style={styles.label}>Condition</Text>
+          <View style={styles.conditionRow}>
+            {['New', 'Used', 'For parts'].map((option) => (
+              <Pressable
+                key={option}
+                onPress={() => setCondition(option)}
+                style={[styles.conditionOption, condition === option && styles.conditionOptionActive]}
+              >
+                <Text
+                  style={[styles.conditionText, condition === option && styles.conditionTextActive]}
+                >
+                  {option}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {Object.keys(specifics).length ? (
+            <View style={styles.specificsBox}>
+              {Object.entries(specifics).map(([key, value]) => (
+                <Text key={key} style={styles.specificsText}>
+                  {key}: {String(value)}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
+          <Text style={styles.label}>Barcode</Text>
+          <View style={styles.scanRow}>
+            <TextInput
+              style={[styles.input, styles.flex, styles.scanInput]}
+              placeholder="Barcode / UPC"
+              placeholderTextColor={colors.muted}
+              value={barcode}
+              onChangeText={setBarcode}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              onSubmitEditing={() => fillFromBarcode(barcode)}
+            />
+            <Button title="Scan" onPress={() => setScannerVisible(true)} />
+          </View>
+          <View style={styles.lookupRow}>
+            <Button
+              title={lookingUp ? 'Looking up...' : 'Look Up Barcode'}
+              onPress={() => fillFromBarcode(barcode)}
+              disabled={lookingUp || !barcode.trim()}
+            />
+            <Button title="Find by Name" onPress={() => setProductSearchOpen(true)} />
+          </View>
+        </View>
+      ) : null}
 
       <Modal
         visible={activePicker !== null}
@@ -508,6 +546,19 @@ const createStyles = (colors) =>
   StyleSheet.create({
     container: { padding: 16, backgroundColor: colors.background },
     title: { fontSize: 24, fontWeight: '700', color: colors.text, marginBottom: 12 },
+    quickRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+    quickButton: {
+      flex: 1,
+      backgroundColor: colors.primary,
+      borderRadius: 10,
+      paddingVertical: 16,
+      alignItems: 'center',
+    },
+    quickText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+    nameInput: { fontSize: 16, fontWeight: '600' },
+    barcodeLine: { color: colors.muted, fontSize: 12, marginBottom: 10 },
+    detailsToggle: { paddingVertical: 12, alignItems: 'center' },
+    detailsText: { color: colors.primary, fontWeight: '700' },
     label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
     input: {
       backgroundColor: colors.inputBg,
