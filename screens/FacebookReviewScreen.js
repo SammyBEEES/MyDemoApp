@@ -94,15 +94,11 @@ export default function FacebookReviewScreen() {
   };
 
   const openTranscript = async (candidate) => {
-    setTranscript({ thread: candidate.thread, item: candidate.item, messages: [] });
+    setTranscript({ ...candidate, messages: [] });
     setTranscriptLoading(true);
     try {
       const data = await getFacebookTranscript(candidate.thread);
-      setTranscript({
-        thread: candidate.thread,
-        item: candidate.item,
-        messages: data?.transcript || [],
-      });
+      setTranscript({ ...candidate, messages: data?.transcript || [] });
     } catch (error) {
       Alert.alert('Could not load conversation', error.message || 'Try again.');
       setTranscript(null);
@@ -252,16 +248,62 @@ export default function FacebookReviewScreen() {
                   transcriptRef.current?.scrollToEnd({ animated: false })
                 }
               >
-                {[...(transcript?.messages || [])].reverse().map((message, index) => (
-                  <View key={`${message.w}-${index}`} style={styles.message}>
-                    <Text style={styles.messageMeta}>
-                      {message.s} · {message.w}
-                    </Text>
-                    <Text style={styles.messageText}>{message.t}</Text>
-                  </View>
-                ))}
+                {[...(transcript?.messages || [])].reverse().map((message, index) => {
+                  const mine = String(message.s || '').toLowerCase().startsWith('samuel');
+                  return (
+                    <View
+                      key={`${message.w}-${index}`}
+                      style={[styles.messageRow, mine && styles.messageRowMine]}
+                    >
+                      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+                        <Text style={[styles.messageMeta, mine && styles.messageMetaMine]}>
+                          {message.s} · {message.w}
+                        </Text>
+                        <Text style={[styles.messageText, mine && styles.messageTextMine]}>
+                          {message.t}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
               </ScrollView>
             )}
+
+            <View style={styles.actions}>
+              {transcript?.decision ? (
+                <TouchableOpacity
+                  style={[styles.action, styles.undo]}
+                  onPress={async () => {
+                    await decide(transcript, 'clear');
+                    setTranscript(null);
+                  }}
+                >
+                  <Text style={styles.undoText}>Undo ({transcript.decision})</Text>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    style={[styles.action, styles.keep]}
+                    onPress={async () => {
+                      await decide(transcript, 'keep');
+                      setTranscript(null);
+                    }}
+                  >
+                    <Text style={styles.keepText}>Keep</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.action, styles.skip]}
+                    onPress={async () => {
+                      await decide(transcript, 'skip');
+                      setTranscript(null);
+                    }}
+                  >
+                    <Text style={styles.skipText}>Skip</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+
             <TouchableOpacity style={styles.close} onPress={() => setTranscript(null)}>
               <Text style={styles.closeText}>Close</Text>
             </TouchableOpacity>
@@ -333,20 +375,26 @@ const createStyles = (colors) =>
     importButton: { backgroundColor: '#2e7d32', borderRadius: 12, paddingVertical: 18, alignItems: 'center' },
     importDisabled: { backgroundColor: '#bbb' },
     importText: { color: '#fff', fontWeight: '800', fontSize: 16 },
-    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 16 },
+    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 8 },
     modal: {
       backgroundColor: colors.card,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.border,
-      maxHeight: '85%',
+      height: '94%',
       padding: 16,
     },
-    modalTitle: { color: colors.text, fontWeight: '700', fontSize: 16, marginBottom: 10 },
-    transcript: { maxHeight: 420 },
-    message: { marginBottom: 10 },
-    messageMeta: { color: colors.muted, fontSize: 11, marginBottom: 2 },
-    messageText: { color: colors.text, fontSize: 13 },
+    modalTitle: { color: colors.text, fontWeight: '800', fontSize: 20, marginBottom: 10 },
+    transcript: { flex: 1, marginVertical: 8 },
+    messageRow: { flexDirection: 'row', marginBottom: 10 },
+    messageRowMine: { justifyContent: 'flex-end' },
+    bubble: { maxWidth: '82%', borderRadius: 14, padding: 10 },
+    bubbleMine: { backgroundColor: colors.primary, borderBottomRightRadius: 4 },
+    bubbleTheirs: { backgroundColor: colors.inputBg, borderBottomLeftRadius: 4 },
+    messageMeta: { color: colors.muted, fontSize: 12, marginBottom: 3 },
+    messageMetaMine: { color: 'rgba(255,255,255,0.85)', textAlign: 'right' },
+    messageText: { color: colors.text, fontSize: 16, lineHeight: 22 },
+    messageTextMine: { color: '#ffffff' },
     close: { marginTop: 10, alignItems: 'center', paddingVertical: 10 },
     closeText: { color: colors.primary, fontWeight: '700' },
   });
