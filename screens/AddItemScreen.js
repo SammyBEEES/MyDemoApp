@@ -36,6 +36,7 @@ export default function AddItemScreen({ route, navigation }) {
   const [condition, setCondition] = useState('New');
   const [paid, setPaid] = useState('');
   const [specifics, setSpecifics] = useState({});
+  const [originalName, setOriginalName] = useState('');
   const [productSearchOpen, setProductSearchOpen] = useState(false);
   const [productQuery, setProductQuery] = useState('');
   const [productResults, setProductResults] = useState([]);
@@ -83,7 +84,10 @@ export default function AddItemScreen({ route, navigation }) {
 
   const applyProduct = (product) => {
     if (!product) return;
-    if (product.name) setName((current) => (current.trim() ? current : product.name));
+    if (product.name) {
+      setName((current) => (current.trim() ? current : product.name));
+      if (product.originalName) setOriginalName(product.originalName);
+    }
     if (product.description) {
       setDescription((current) => (current.trim() ? current : product.description));
     }
@@ -191,6 +195,7 @@ export default function AddItemScreen({ route, navigation }) {
           barcode: barcode.trim(),
           condition,
           specifics,
+          originalName: originalName || null,
         },
         photos
       );
@@ -225,6 +230,7 @@ export default function AddItemScreen({ route, navigation }) {
     setCondition('New');
     setPaid('');
     setSpecifics({});
+    setOriginalName('');
     setLookupStatus('');
   };
 

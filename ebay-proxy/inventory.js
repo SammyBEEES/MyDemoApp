@@ -122,6 +122,7 @@ ensureColumn('items', 'condition', "TEXT DEFAULT 'New'");
 ensureColumn('items', 'listingStatus', "TEXT DEFAULT 'not_listed'");
 ensureColumn('items', 'photoUris', 'TEXT');
 ensureColumn('items', 'specifics', 'TEXT');
+ensureColumn('items', 'originalName', 'TEXT');
 ensureColumn('purchases', 'pickupAddress', 'TEXT');
 ensureColumn('purchases', 'startAddress', 'TEXT');
 ensureColumn('items', 'facebookListed', 'INTEGER DEFAULT 0');
@@ -1081,8 +1082,8 @@ export const createInventoryRouter = () => {
       `INSERT OR IGNORE INTO items
        (id, boxId, purchaseId, name, description, quantity, location, category, barcode, imageUri,
         shippingStatus, ebayItemId, ebaySku, condition, listingStatus, photoUris, specifics,
-        createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        originalName, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       validBoxId(body.boxId),
@@ -1101,6 +1102,7 @@ export const createInventoryRouter = () => {
       body.listingStatus || 'not_listed',
       Array.isArray(body.photoUris) ? JSON.stringify(body.photoUris) : body.photoUris || null,
       body.specifics && typeof body.specifics === 'object' ? JSON.stringify(body.specifics) : body.specifics || null,
+      body.originalName || null,
       body.createdAt || timestamp,
       timestamp
     );
@@ -1136,6 +1138,7 @@ export const createInventoryRouter = () => {
     'listingStatus',
     'photoUris',
     'specifics',
+    'originalName',
     'listedPrice',
     'listedAt',
   ];

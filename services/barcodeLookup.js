@@ -50,6 +50,7 @@ const fromEbayCatalog = async (barcode) => {
     return {
       barcode,
       name: simplifyItemName(top.name, { 'Set Number': setNumber }),
+      originalName: top.name,
       description: '',
       category: top.category || '',
       imageUrl: top.imageUrl || null,
@@ -188,6 +189,7 @@ const searchEbayCatalog = async (text) => {
       return {
         barcode: '',
         name: simplifyItemName(result.name, { 'Set Number': setNumber }),
+        originalName: result.name,
         description: '',
         category: result.category || '',
         imageUrl: result.imageUrl || null,

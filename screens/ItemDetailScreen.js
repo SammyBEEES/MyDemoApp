@@ -161,6 +161,9 @@ export default function ItemDetailScreen({ route, navigation }) {
         <DetailRow label="Description" value={item.description || '-'} styles={styles} />
         <DetailRow label="Quantity" value={String(item.quantity)} styles={styles} />
         <DetailRow label="Condition" value={item.condition || 'New'} styles={styles} />
+        {item.originalName && item.originalName !== item.name ? (
+          <DetailRow label="Catalog name" value={item.originalName} styles={styles} />
+        ) : null}
         {Object.entries(item.specifics || {}).map(([key, value]) => (
           <DetailRow key={key} label={key} value={String(value)} styles={styles} />
         ))}
