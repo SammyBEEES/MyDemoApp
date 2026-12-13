@@ -17,7 +17,8 @@ import {
   listFacebookCandidates,
   getFacebookTranscript,
   decideFacebookCandidate,
-  importFacebookKept,
+  createFacebookPurchase,
+  archiveFacebookThread,
 } from '../services/facebookReview';
 import { getServerConfig } from '../services/serverConfig';
 import { Alert } from '../services/alert';
@@ -49,6 +50,7 @@ export default function FacebookReviewScreen() {
   const [importing, setImporting] = useState(false);
   const transcriptRef = useRef(null);
   const [baseUrl, setBaseUrl] = useState('');
+  const [purchaseForm, setPurchaseForm] = useState(null);
 
   useEffect(() => {
     getServerConfig()
@@ -123,28 +125,54 @@ export default function FacebookReviewScreen() {
     }
   };
 
-  const createPurchase = async (candidate) => {
-    const price = prices[candidate.thread] ?? candidate.price ?? '';
-    if (!(Number(price) > 0)) {
-      Alert.alert('Price needed', 'Enter what you paid before creating the purchase.');
+  const openPurchaseForm = (candidate) => {
+    setPurchaseForm({
+      thread: candidate.thread,
+      name: candidate.item || 'Facebook purchase',
+      amount: String(prices[candidate.thread] ?? candidate.price ?? ''),
+      date: candidate.date || '',
+    });
+  };
+
+  const submitPurchase = async () => {
+    if (!purchaseForm) return;
+    const amount = Number(purchaseForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      Alert.alert('Price needed', 'Enter what you paid.');
       return;
     }
     try {
-      await decideFacebookCandidate({
-        thread: candidate.thread,
-        decision: 'keep',
-        price,
-        address: candidate.address || '',
+      const result = await createFacebookPurchase({
+        thread: purchaseForm.thread,
+        name: purchaseForm.name,
+        amount,
+        date: purchaseForm.date,
+        address: candidates.find((entry) => entry.thread === purchaseForm.thread)?.address,
       });
-      await importFacebookKept([candidate.thread]);
+      setCandidates((current) =>
+        current.map((entry) =>
+          entry.thread === purchaseForm.thread
+            ? { ...entry, created: result?.created || 1, decision: 'keep' }
+            : entry
+        )
+      );
+      setPurchaseForm(null);
+      Alert.alert('Purchase created', `Saved as purchase #${result?.created || 1} from this thread.`);
+    } catch (error) {
+      Alert.alert('Could not create', error.message || 'Try again.');
+    }
+  };
+
+  const archiveThread = async (candidate) => {
+    try {
+      await archiveFacebookThread(candidate.thread, true);
       setCandidates((current) =>
         current.map((entry) =>
           entry.thread === candidate.thread ? { ...entry, imported: true } : entry
         )
       );
-      Alert.alert('Purchase created', 'Find it in the Purchases tab.');
     } catch (error) {
-      Alert.alert('Could not create', error.message || 'Try again.');
+      Alert.alert('Could not update', error.message || 'Try again.');
     }
   };
 
@@ -174,7 +202,7 @@ export default function FacebookReviewScreen() {
           {item.item || 'Untitled listing'}
         </Text>
         <Text style={styles.why}>
-          {item.confidence} · {item.messages || 0} msgs
+          {item.confidence} · {item.messages || 0} msgs{ item.created ? ` · ${item.created} purchase(s) made` : ''}
           {item.price ? ' · price found' : ' · no price'}
         </Text>
 
@@ -196,12 +224,20 @@ export default function FacebookReviewScreen() {
 
         <View style={styles.actions}>
           {filter === 'shortlist' ? (
-            <TouchableOpacity
-              style={[styles.action, styles.keep]}
-              onPress={() => createPurchase(item)}
-            >
-              <Text style={styles.keepText}>Create purchase</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={[styles.action, styles.keep]}
+                onPress={() => openPurchaseForm(item)}
+              >
+                <Text style={styles.keepText}>Create purchase</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.action, styles.skip]}
+                onPress={() => archiveThread(item)}
+              >
+                <Text style={styles.skipText}>Done</Text>
+              </TouchableOpacity>
+            </>
           ) : reviewed ? (
             <TouchableOpacity
               style={[styles.action, styles.undo]}
@@ -263,6 +299,51 @@ export default function FacebookReviewScreen() {
         />
       )}
 
+
+      <Modal
+        visible={purchaseForm !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPurchaseForm(null)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.purchaseModal}>
+            <Text style={styles.modalTitle}>Create purchase</Text>
+            <Text style={styles.fieldLabel}>What you bought</Text>
+            <TextInput
+              style={styles.formInput}
+              value={purchaseForm?.name || ''}
+              onChangeText={(text) => setPurchaseForm((f) => ({ ...f, name: text }))}
+            />
+            <Text style={styles.fieldLabel}>Amount</Text>
+            <TextInput
+              style={styles.formInput}
+              value={purchaseForm?.amount || ''}
+              onChangeText={(text) => setPurchaseForm((f) => ({ ...f, amount: text }))}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
+            <TextInput
+              style={styles.formInput}
+              value={purchaseForm?.date || ''}
+              onChangeText={(text) => setPurchaseForm((f) => ({ ...f, date: text }))}
+            />
+            <View style={styles.actions}>
+              <TouchableOpacity style={[styles.action, styles.keep]} onPress={submitPurchase}>
+                <Text style={styles.keepText}>Save purchase</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.action, styles.skip]}
+                onPress={() => setPurchaseForm(null)}
+              >
+                <Text style={styles.skipText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={transcript !== null}
@@ -444,6 +525,24 @@ const createStyles = (colors) =>
     messageText: { color: colors.text, fontSize: 16, lineHeight: 22 },
     messageTextMine: { color: '#ffffff' },
     messageImage: { width: 200, height: 150, borderRadius: 10, marginTop: 8, backgroundColor: '#00000022' },
+    purchaseModal: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      margin: 12,
+    },
+    fieldLabel: { color: colors.muted, fontSize: 12, marginBottom: 4 },
+    formInput: {
+      backgroundColor: colors.inputBg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      color: colors.text,
+      padding: 10,
+      borderRadius: 8,
+      marginBottom: 10,
+    },
     close: { marginTop: 10, alignItems: 'center', paddingVertical: 10 },
     closeText: { color: colors.primary, fontWeight: '700' },
   });

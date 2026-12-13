@@ -590,6 +590,60 @@ export const createInventoryRouter = () => {
     res.json({ ok: true, pending: list.filter((candidate) => !candidate.decision).length });
   });
 
+  // Create one purchase from a conversation, without closing the thread out:
+  // a single chat can cover several separate buys.
+  router.post('/facebook/create-purchase', (req, res) => {
+    const body = req.body || {};
+    const list = readCandidates();
+    const entry = list.find((candidate) => candidate.thread === String(body.thread || ''));
+    if (!entry) return res.status(404).json({ error: 'Unknown thread' });
+
+    const amount = Number(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'amount must be greater than zero' });
+    }
+    const parsedDate = body.date ? new Date(String(body.date)) : null;
+    const purchaseDate =
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.getTime() : now();
+    const timestamp = now();
+
+    db.prepare(
+      `INSERT INTO purchases
+       (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
+        pickupAddress, startAddress, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      crypto.randomUUID(),
+      String(body.name || entry.item || 'Facebook purchase'),
+      amount,
+      body.quantity ? Number(body.quantity) : null,
+      null,
+      purchaseDate,
+      entry.counterparty || null,
+      entry.snippet || null,
+      null,
+      body.address || entry.address || null,
+      null,
+      timestamp,
+      timestamp
+    );
+
+    entry.created = (Number(entry.created) || 0) + 1;
+    entry.decision = 'keep';
+    writeCandidates(list);
+    res.json({ ok: true, created: entry.created });
+  });
+
+  // Take a thread out of the shortlist once you've made all its purchases.
+  router.post('/facebook/archive', (req, res) => {
+    const list = readCandidates();
+    const entry = list.find((candidate) => candidate.thread === String(req.body?.thread || ''));
+    if (!entry) return res.status(404).json({ error: 'Unknown thread' });
+    entry.imported = Boolean(req.body?.imported !== false);
+    writeCandidates(list);
+    res.json({ ok: true, imported: entry.imported });
+  });
+
   router.post('/facebook/import-kept', (req, res) => {
     const list = readCandidates();
     const timestamp = now();

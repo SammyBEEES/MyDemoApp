@@ -21,3 +21,12 @@ export const importFacebookKept = async (threads) =>
     method: 'POST',
     body: threads ? { threads } : {},
   });
+
+export const createFacebookPurchase = async ({ thread, name, amount, date, address, quantity }) =>
+  apiRequest(`${BASE}/facebook/create-purchase`, {
+    method: 'POST',
+    body: { thread, name, amount, date, address, quantity },
+  });
+
+export const archiveFacebookThread = async (thread, imported = true) =>
+  apiRequest(`${BASE}/facebook/archive`, { method: 'POST', body: { thread, imported } });
