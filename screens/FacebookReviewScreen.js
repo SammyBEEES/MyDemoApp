@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -40,6 +40,7 @@ export default function FacebookReviewScreen() {
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const transcriptRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -244,8 +245,14 @@ export default function FacebookReviewScreen() {
             {transcriptLoading ? (
               <ActivityIndicator color={colors.primary} />
             ) : (
-              <ScrollView style={styles.transcript}>
-                {(transcript?.messages || []).map((message, index) => (
+              <ScrollView
+                style={styles.transcript}
+                ref={transcriptRef}
+                onContentSizeChange={() =>
+                  transcriptRef.current?.scrollToEnd({ animated: false })
+                }
+              >
+                {[...(transcript?.messages || [])].reverse().map((message, index) => (
                   <View key={`${message.w}-${index}`} style={styles.message}>
                     <Text style={styles.messageMeta}>
                       {message.s} · {message.w}
