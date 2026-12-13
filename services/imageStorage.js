@@ -139,24 +139,23 @@ export const persistImage = async (uri, fallbackName = 'photo.jpg', folder = 'up
 };
 
 export const uploadPhotoList = async (uris = [], folder = 'purchases') => {
-  const uploaded = [];
   const newlyUploaded = [];
   try {
-    for (const uri of uris) {
-      if (!uri) continue;
-      if (isRemotePhoto(uri)) {
-        uploaded.push(uri);
-        continue;
-      }
-      const url = await uploadLocalImage(uri, folder);
-      uploaded.push(url);
-      newlyUploaded.push(url);
-    }
+    // Upload in parallel: photos are independent and each round trip is slow.
+    const uploaded = await Promise.all(
+      (uris || []).map(async (uri) => {
+        if (!uri) return null;
+        if (isRemotePhoto(uri)) return uri;
+        const url = await uploadLocalImage(uri, folder);
+        newlyUploaded.push(url);
+        return url;
+      })
+    );
+    return { uris: uploaded.filter(Boolean), newlyUploaded };
   } catch (error) {
     await deletePhotoList(newlyUploaded);
     throw error;
   }
-  return { uris: uploaded, newlyUploaded };
 };
 
 export const deletePhoto = async (url) => {
