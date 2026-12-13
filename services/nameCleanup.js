@@ -11,7 +11,7 @@ const NOISE = [
   /\b(obo|o\.b\.o\.?|or best offer|best offer)\b/gi,
   /\b(rare|htf|hard to find|vhtf|must see|must have)\b/gi,
   /\b(used|pre-?owned|preowned|excellent condition|great condition|mint)\b/gi,
-  /\b(retiring soon|discontinued|sold out|clearance)\b/gi,
+  /\b(retired|retiring soon|discontinued|sold out|clearance)\b/gi,
   /\b(new)\b/gi,
 ];
 
@@ -49,7 +49,7 @@ const simplifyLego = (name, setNumber) => {
   const number = setNumber || (SET_NUMBER.exec(name) || [])[1];
   if (!number) return null;
   let rest = name
-    .replace(/^.*?\blego\b/gi, ' ')
+    .replace(/\blego\b/gi, ' ')
     .replace(new RegExp(`\\b${number}\\b`, 'g'), ' ')
     .replace(/\b(star wars|technic|city|friends|ninjago|ideas|creator|architecture)\b/gi, ' ')
     .replace(/\b(set|building set|bricks?)\b/gi, ' ');

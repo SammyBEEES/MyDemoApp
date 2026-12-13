@@ -24,7 +24,7 @@ const NOISE = [
   /\b(obo|o\.b\.o\.?|or best offer|best offer)\b/gi,
   /\b(rare|htf|hard to find|vhtf|must see|must have)\b/gi,
   /\b(used|pre-?owned|preowned|excellent condition|great condition|mint)\b/gi,
-  /\b(retiring soon|discontinued|sold out|clearance)\b/gi,
+  /\b(retired|retiring soon|discontinued|sold out|clearance)\b/gi,
   /\b(new)\b/gi,
 ];
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}\u{1F1E6}-\u{1F1FF}]/gu;
@@ -58,7 +58,7 @@ const simplifyLego = (name, setNumber) => {
   const number = setNumber || (SET_NUMBER.exec(name) || [])[1];
   if (!number) return null;
   let rest = name
-    .replace(/^.*?\blego\b/gi, ' ')
+    .replace(/\blego\b/gi, ' ')
     .replace(new RegExp(`\\b${number}\\b`, 'g'), ' ')
     .replace(/\b(star wars|technic|city|friends|ninjago|ideas|creator|architecture)\b/gi, ' ')
     .replace(/\b(set|building set|bricks?)\b/gi, ' ');
@@ -102,13 +102,14 @@ const run = async () => {
     if (typeof specifics === 'string') {
       try { specifics = JSON.parse(specifics); } catch { specifics = {}; }
     }
-    const next = simplifyItemName(item.name, specifics || {});
+    const source = item.originalName || item.name;
+    const next = simplifyItemName(source, specifics || {});
     if (!next || next === item.name) {
       skipped += 1;
       continue;
     }
     if (dryRun) {
-      console.log(`would rename: ${item.name}\n          -> ${next}`);
+      console.log(`would rename: ${source}\n          -> ${next}`);
       changed += 1;
       continue;
     }
