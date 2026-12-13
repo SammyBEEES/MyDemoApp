@@ -141,12 +141,6 @@ export default function BoxItemsScreen({ route, navigation }) {
         ) : null}
         <View style={styles.actions}>
           <View style={styles.actionButton}>
-            <Button
-              title="Add Item to this Box"
-              onPress={() => navigation.navigate('AddItem', { boxId: boxId })}
-            />
-          </View>
-          <View style={styles.actionButton}>
             <Button title="Edit Box" onPress={openEdit} />
           </View>
         </View>
@@ -173,9 +167,19 @@ export default function BoxItemsScreen({ route, navigation }) {
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          contentContainerStyle={[styles.list, { paddingBottom: 24 }]}
         />
       )}
+
+      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 10 }]}>
+        <Pressable
+          style={styles.addButton}
+          onPress={() => navigation.navigate('AddItem', { boxId: boxId })}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.addButtonText}>Add item</Text>
+        </Pressable>
+      </View>
 
       <Modal
         visible={editVisible}
@@ -248,6 +252,20 @@ const createStyles = (colors) =>
     container: { flex: 1, backgroundColor: colors.background },
     header: { paddingHorizontal: 16, paddingTop: 12, gap: 10 },
     actions: { flexDirection: 'row', gap: 10 },
+    bottomBar: {
+      paddingHorizontal: 16,
+      paddingTop: 10,
+      backgroundColor: colors.background,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    addButton: {
+      backgroundColor: colors.primary,
+      borderRadius: 12,
+      paddingVertical: 20,
+      alignItems: 'center',
+    },
+    addButtonText: { color: '#fff', fontWeight: '800', fontSize: 18 },
     description: { color: colors.muted, fontSize: 14 },
     label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
     input: {
