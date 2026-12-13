@@ -131,16 +131,16 @@ export default function AddItemScreen({ route, navigation }) {
         setLookupStatus('No product info found. You can fill in the details manually.');
         return;
       }
-      if (options.length === 1) {
-        applyProduct(options[0]);
+      applyProduct(options[0]);
+      if (options.length > 1) {
+        setScanOptions(options);
+        setLookupStatus(`Filled in the first of ${options.length} matches.`);
+      } else {
+        setScanOptions([]);
         setLookupStatus(
           options[0].source ? `Filled in details from ${options[0].source}.` : 'Filled in details.'
         );
-        return;
       }
-      setScanOptions(options);
-      setScanOptionsOpen(true);
-      setLookupStatus(`${options.length} possible matches — pick the right one.`);
     } catch {
       setLookupStatus('Product lookup failed. You can fill in the details manually.');
     } finally {
@@ -344,6 +344,14 @@ export default function AddItemScreen({ route, navigation }) {
       />
       {barcode ? <Text style={styles.barcodeLine}>Barcode {barcode}</Text> : null}
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
+      {scanOptions.length > 1 ? (
+        <Pressable onPress={() => setScanOptionsOpen(true)} hitSlop={8}>
+          <Text style={styles.linkText}>Not it? Choose from {scanOptions.length} matches</Text>
+        </Pressable>
+      ) : null}
+      <Pressable onPress={() => setProductSearchOpen(true)} hitSlop={8} style={styles.linkRow}>
+        <Text style={styles.linkText}>Search eBay by title</Text>
+      </Pressable>
 
       <View style={styles.conditionRow}>
         {['New', 'Used', 'For parts'].map((option) => (
@@ -540,7 +548,7 @@ export default function AddItemScreen({ route, navigation }) {
       >
         <View style={styles.modalBg}>
           <View style={styles.modal}>
-            <Text style={styles.modalTitle}>Find product</Text>
+            <Text style={styles.modalTitle}>Search eBay</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. Canon EOS 60D body"
@@ -658,6 +666,8 @@ const createStyles = (colors) =>
     quickTextAlt: { color: colors.primary },
     nameInput: { fontSize: 18, fontWeight: '700' },
     barcodeLine: { color: colors.muted, fontSize: 12, marginBottom: 10 },
+    linkText: { color: colors.primary, fontWeight: '700', marginBottom: 8 },
+    linkRow: { alignSelf: 'flex-start' },
     detailsToggle: {
       paddingVertical: 16,
       alignItems: 'center',
