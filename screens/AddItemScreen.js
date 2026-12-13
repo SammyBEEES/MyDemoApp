@@ -298,6 +298,20 @@ export default function AddItemScreen({ route, navigation }) {
       {barcode ? <Text style={styles.barcodeLine}>Barcode {barcode}</Text> : null}
       {lookupStatus ? <Text style={styles.hint}>{lookupStatus}</Text> : null}
 
+      <View style={styles.conditionRow}>
+        {['New', 'Used', 'For parts'].map((option) => (
+          <Pressable
+            key={option}
+            onPress={() => setCondition(option)}
+            style={[styles.conditionOption, condition === option && styles.conditionOptionActive]}
+          >
+            <Text style={[styles.conditionText, condition === option && styles.conditionTextActive]}>
+              {option}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
       <PhotoPicker photos={photos} onChange={setPhotos} label="Photos" hideButtons />
 
       <Pressable style={styles.detailsToggle} onPress={() => setDetailsOpen((value) => !value)}>
@@ -364,23 +378,6 @@ export default function AddItemScreen({ route, navigation }) {
             </Text>
             <Text style={styles.pickerHint}>Change</Text>
           </Pressable>
-
-          <Text style={styles.label}>Condition</Text>
-          <View style={styles.conditionRow}>
-            {['New', 'Used', 'For parts'].map((option) => (
-              <Pressable
-                key={option}
-                onPress={() => setCondition(option)}
-                style={[styles.conditionOption, condition === option && styles.conditionOptionActive]}
-              >
-                <Text
-                  style={[styles.conditionText, condition === option && styles.conditionTextActive]}
-                >
-                  {option}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
 
           {Object.keys(specifics).length ? (
             <View style={styles.specificsBox}>
