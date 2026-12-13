@@ -11,27 +11,30 @@ const NOISE = [
   /\b(obo|o\.b\.o\.?|or best offer|best offer)\b/gi,
   /\b(rare|htf|hard to find|vhtf|must see|must have)\b/gi,
   /\b(used|pre-?owned|preowned|excellent condition|great condition|mint)\b/gi,
+  /\b(retiring soon|discontinued|sold out|clearance)\b/gi,
   /\b(new)\b/gi,
 ];
-
-const separators = /\s*[|–—]\s*/g;
 
 // Emoji, flags, variation selectors and zero-width joiners.
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}\u{1F1E6}-\u{1F1FF}]/gu;
 
-const tidy = (value) =>
-  value
-    .replace(EMOJI, ' ')
-    .replace(separators, ' - ')
-    .replace(/\s*[-–—]\s*[-–—\s]*/g, ' - ')
-    .replace(/!+/g, '')
-    .replace(/[.,;:]+\s*$/g, '')
-    .replace(/\s*[-–—]\s*$/g, '')
-    .replace(/^[\s\-–—:,]+/g, '')
-    .replace(/[\s\-–—:,]+$/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/\s*([,.;:])\s*/g, '$1 ')
+const tidy = (value) => {
+  let text = String(value || '').replace(EMOJI, ' ');
+  text = text.replace(/\s*[|]\s*/g, ' - ');
+  text = text.replace(/\s+[-\u2013\u2014]\s+/g, ' - ');   // spaced dashes only
+  text = text.replace(/[-\u2013\u2014]{2,}/g, ' - ');        // runs of dashes
+  text = text.replace(/[*#~`]+/g, ' ');                    // stray symbols
+  text = text.replace(/\//g, ' ');
+  text = text.replace(/!+/g, '');
+  text = text.replace(/,\s*U\.?S\.?A?\.?\s*(?=,|$)/gi, ' ');
+  text = text.replace(/\s*,\s*/g, ', ');
+  text = text.replace(/(,\s*)+/g, ', ');
+  text = text.replace(/\s{2,}/g, ' ');
+  return text
+    .replace(/^[\s,;:.\-\u2013\u2014]+/, '')
+    .replace(/[\s,;:.\-\u2013\u2014]+$/, '')
     .trim();
+};
 
 const stripNoise = (value) => {
   let text = ` ${value} `;
