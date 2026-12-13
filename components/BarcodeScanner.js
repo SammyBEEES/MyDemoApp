@@ -94,6 +94,9 @@ function ScannerModal({ onClose, onScanned }) {
           </Text>
         </View>
         <View style={[styles.controls, { paddingBottom: insets.bottom + 16 }]}>
+          <Pressable style={[styles.control, styles.refocus]} onPress={refocus}>
+            <Text style={styles.refocusText}>Refocus</Text>
+          </Pressable>
           <Pressable
             style={[styles.control, torch && styles.controlActive]}
             onPress={() => setTorch((value) => !value)}
@@ -101,9 +104,6 @@ function ScannerModal({ onClose, onScanned }) {
             <Text style={[styles.controlText, torch && styles.controlTextActive]}>
               {torch ? 'Light on' : 'Light off'}
             </Text>
-          </Pressable>
-          <Pressable style={[styles.control, styles.refocus]} onPress={refocus}>
-            <Text style={styles.refocusText}>Refocus</Text>
           </Pressable>
         </View>
       </View>
