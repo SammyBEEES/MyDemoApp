@@ -220,7 +220,7 @@ def parse_thread(path):
     # Compact transcript so the review page can show the conversation.
     transcript = [
         {"w": m["when"], "s": m["sender"], "t": m["body"][:400]}
-        for m in messages[:60]
+        for m in messages
     ]
 
     return {
