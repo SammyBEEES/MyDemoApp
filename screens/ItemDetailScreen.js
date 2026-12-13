@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
-import { getPurchaseForItem, recordSale, updateItem } from '../services/inventoryRepo';
+import { getPurchaseForItem, recordSale, updateItem, getItemById } from '../services/inventoryRepo';
 import BarcodeScanner from '../components/BarcodeScanner';
 import PhotoPicker from '../components/PhotoPicker';
 import { uploadPhotoList } from '../services/imageStorage';
@@ -37,7 +37,8 @@ export default function ItemDetailScreen({ route, navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { item, openSale: openSaleOnMount } = route.params || {};
+  const { item: initialItem, openSale: openSaleOnMount } = route.params || {};
+  const [item, setItem] = useState(initialItem);
   const [purchase, setPurchase] = useState(null);
   const itemId = item?.id;
 
@@ -54,8 +55,8 @@ export default function ItemDetailScreen({ route, navigation }) {
   const [barcodeValue, setBarcodeValue] = useState(item?.barcode || '');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [photos, setPhotos] = useState(() => {
-    if (Array.isArray(item?.photos) && item.photos.length) return item.photos;
-    return item?.imageUri ? [item.imageUri] : [];
+    if (Array.isArray(initialItem?.photos) && initialItem.photos.length) return initialItem.photos;
+    return initialItem?.imageUri ? [initialItem.imageUri] : [];
   });
   const [photosOpen, setPhotosOpen] = useState(false);
   const [savingPhotos, setSavingPhotos] = useState(false);
@@ -151,6 +152,33 @@ export default function ItemDetailScreen({ route, navigation }) {
     useCallback(() => {
       loadPurchase();
     }, [loadPurchase])
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      (async () => {
+        if (!initialItem?.id) return;
+        try {
+          const fresh = await getItemById(initialItem.id);
+          if (!active || !fresh) return;
+          setItem(fresh);
+          setBarcodeValue(fresh.barcode || '');
+          setPhotos(
+            Array.isArray(fresh.photos) && fresh.photos.length
+              ? fresh.photos
+              : fresh.imageUri
+                ? [fresh.imageUri]
+                : []
+          );
+        } catch {
+          // keep showing what we have
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }, [initialItem?.id])
   );
 
   if (!item) {
@@ -252,6 +280,7 @@ export default function ItemDetailScreen({ route, navigation }) {
           onPress={() => navigation.navigate('Marketplace', { item })}
         />
         <Button title="Link to eBay Listing" onPress={() => navigation.navigate('LinkEbay', { item })} />
+        <Button title="Edit item" onPress={() => navigation.navigate('EditItem', { item })} />
         <Button
           title={photos.length ? 'Edit photos' : 'Add photos'}
           onPress={() => setPhotosOpen(true)}

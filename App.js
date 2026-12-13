@@ -25,6 +25,7 @@ import ListEbayScreen from './screens/ListEbayScreen';
 import MarketplaceScreen from './screens/MarketplaceScreen';
 import MarketplaceExportScreen from './screens/MarketplaceExportScreen';
 import RecordSaleScreen from './screens/RecordSaleScreen';
+import EditItemScreen from './screens/EditItemScreen';
 import ServerSetupScreen from './screens/ServerSetupScreen';
 import { ServerProvider, useServer } from './contexts/ServerContext';
 import { ThemeProvider, useTheme } from './theme/ThemeProvider';
@@ -179,6 +180,7 @@ function AppNavigator() {
           options={{ title: 'Facebook bulk upload' }}
         />
         <Stack.Screen name="RecordSale" component={RecordSaleScreen} options={{ title: 'Record a sale' }} />
+        <Stack.Screen name="EditItem" component={EditItemScreen} options={{ title: 'Edit item' }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
