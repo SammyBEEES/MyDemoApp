@@ -663,10 +663,15 @@ export const createInventoryRouter = () => {
   });
 
   router.get('/facebook/photo/:thread/:file', (req, res) => {
+    const file = path.basename(req.params.file);
     const dir = path.join(DATA_DIR, 'facebook-photos', path.basename(req.params.thread));
-    const full = path.join(dir, path.basename(req.params.file));
-    if (!full.startsWith(dir)) return res.status(400).send('Invalid path');
-    if (!fs.existsSync(full)) return res.status(404).send('Not found');
+    // Chat attachments live in a shared folder; group photos in the thread folder.
+    const candidates = [
+      path.join(dir, file),
+      path.join(DATA_DIR, 'facebook-photos', '_shared', file),
+    ];
+    const full = candidates.find((candidate) => fs.existsSync(candidate));
+    if (!full) return res.status(404).send('Not found');
     res.set('Cache-Control', 'public, max-age=604800');
     res.sendFile(full);
   });
