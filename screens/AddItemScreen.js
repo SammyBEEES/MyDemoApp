@@ -89,9 +89,6 @@ export default function AddItemScreen({ route, navigation }) {
     }
     if (product.category) setCategory((current) => (current.trim() ? current : product.category));
     if (product.barcode) setBarcode((current) => current || String(product.barcode));
-    if (product.imageUrl) {
-      setPhotos((current) => (current.length > 0 ? current : [product.imageUrl]));
-    }
     if (product.specifics && Object.keys(product.specifics).length) {
       setSpecifics((current) => ({ ...product.specifics, ...current }));
     }

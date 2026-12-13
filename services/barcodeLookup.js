@@ -1,4 +1,5 @@
 import { getEbayProxyUrl } from './ebay';
+import { simplifyItemName } from './nameCleanup';
 
 const TIMEOUT_MS = 8000;
 
@@ -48,7 +49,7 @@ const fromEbayCatalog = async (barcode) => {
     const setNumber = setNumberFromTitle(top.name);
     return {
       barcode,
-      name: top.name,
+      name: simplifyItemName(top.name, { 'Set Number': setNumber }),
       description: '',
       category: top.category || '',
       imageUrl: top.imageUrl || null,
@@ -186,7 +187,7 @@ const searchEbayCatalog = async (text) => {
       const setNumber = setNumberFromTitle(result.name);
       return {
         barcode: '',
-        name: result.name,
+        name: simplifyItemName(result.name, { 'Set Number': setNumber }),
         description: '',
         category: result.category || '',
         imageUrl: result.imageUrl || null,
