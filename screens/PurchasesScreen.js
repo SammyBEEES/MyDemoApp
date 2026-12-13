@@ -36,6 +36,8 @@ export default function PurchasesScreen({ navigation }) {
   const [homeAddress, setHomeAddress] = useState('');
   const [workAddress, setWorkAddress] = useState('');
   const [endAtHome, setEndAtHome] = useState(true);
+  const [oneWay, setOneWay] = useState(false);
+  const [endAddress, setEndAddress] = useState('');
 
   const addressOptions = useMemo(() => {
     const seen = new Set();
@@ -117,12 +119,21 @@ export default function PurchasesScreen({ navigation }) {
       const start = startAddress.trim();
       const isWork = workAddress.trim() && start.toLowerCase() === workAddress.trim().toLowerCase();
       const useHome = endAtHome && isWork && homeAddress.trim();
-      const result = useHome
-        ? await calculateMileage(start, pickupAddress.trim(), {
-            end: homeAddress.trim(),
-            subtract: true,
-          })
-        : await calculateMileage(start, pickupAddress.trim());
+      const stop = endAddress.trim();
+
+      let result;
+      if (useHome) {
+        result = await calculateMileage(start, pickupAddress.trim(), {
+          end: homeAddress.trim(),
+          subtract: true,
+        });
+      } else if (oneWay && stop) {
+        result = await calculateMileage(start, pickupAddress.trim(), { end: stop });
+      } else if (oneWay) {
+        result = await calculateMileage(start, pickupAddress.trim(), { roundTrip: false });
+      } else {
+        result = await calculateMileage(start, pickupAddress.trim());
+      }
       setDistance(String(result.miles ?? ''));
       await AsyncStorage.setItem('inventory.startAddress', start);
       const negative = Number(result.miles) < 0;
@@ -142,7 +153,11 @@ export default function PurchasesScreen({ navigation }) {
           ? `${result.miles} mi — this stop was on the way home, so it offsets the earlier purchase.`
           : useHome
             ? `${result.miles} mi (pickup + home, minus the ${result.subtracted} mi commute)`
-            : `${result.miles} mi round trip`) +
+            : oneWay
+              ? stop
+                ? `${result.miles} mi (start → pickup → end)`
+                : `${result.miles} mi one way`
+              : `${result.miles} mi round trip`) +
           (warnings ? `\n\n${warnings}` : '') +
           (matched ? `\n\nMatched:\n${matched}` : '')
       );
@@ -393,6 +408,28 @@ export default function PurchasesScreen({ navigation }) {
               value={pickupAddress}
               onChangeText={setPickupAddress}
             />
+            <TouchableOpacity
+              style={styles.checkRow}
+              onPress={() => setOneWay((value) => !value)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.checkbox, oneWay && styles.checkboxOn]}>
+                {oneWay ? <Text style={styles.checkMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.checkLabel}>One way — not driving back to the start</Text>
+            </TouchableOpacity>
+            {oneWay ? (
+              <>
+                <Text style={styles.label}>Where you went next (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Next stop, e.g. another pickup"
+                  placeholderTextColor={colors.muted}
+                  value={endAddress}
+                  onChangeText={setEndAddress}
+                />
+              </>
+            ) : null}
             <View style={styles.calcRow}>
               <Button
                 title={calculating ? 'Calculating...' : 'Calculate round-trip miles'}
