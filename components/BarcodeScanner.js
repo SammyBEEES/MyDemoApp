@@ -92,9 +92,6 @@ function ScannerModal({ onClose, onScanned }) {
           <Text style={styles.hintSmall}>Tap the preview to refocus</Text>
         </View>
         <View style={[styles.controls, { paddingBottom: insets.bottom + 16 }]}>
-          <Pressable style={[styles.control, styles.refocus]} onPress={refocus}>
-            <Text style={styles.refocusText}>Refocus</Text>
-          </Pressable>
           <Pressable
             style={[styles.control, torch && styles.controlActive]}
             onPress={() => setTorch((value) => !value)}
@@ -186,7 +183,5 @@ const createStyles = (colors) =>
     },
     controlActive: { backgroundColor: 'rgba(255,255,255,0.9)' },
     controlText: { color: '#fff', fontWeight: '700', fontSize: 13 },
-    refocus: { flex: 2, paddingVertical: 20, alignItems: 'center', justifyContent: 'center' },
-    refocusText: { color: '#fff', fontWeight: '800', fontSize: 20 },
     controlTextActive: { color: '#111' },
   });
