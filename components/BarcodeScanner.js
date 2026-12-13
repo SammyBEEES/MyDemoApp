@@ -75,7 +75,7 @@ function ScannerModal({ onClose, onScanned }) {
     }
 
     return (
-      <View style={styles.cameraWrap}>
+      <Pressable style={styles.cameraWrap} onPress={refocus}>
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
@@ -89,9 +89,7 @@ function ScannerModal({ onClose, onScanned }) {
           <Text style={styles.hint}>
             {scanned ? 'Barcode captured' : 'Fill the box with the barcode'}
           </Text>
-          <Text style={styles.hintSmall}>
-            Blurry or not locking? Step back and use the zoom buttons.
-          </Text>
+          <Text style={styles.hintSmall}>Tap the preview to refocus</Text>
         </View>
         <View style={[styles.controls, { paddingBottom: insets.bottom + 16 }]}>
           <Pressable style={[styles.control, styles.refocus]} onPress={refocus}>
@@ -106,7 +104,7 @@ function ScannerModal({ onClose, onScanned }) {
             </Text>
           </Pressable>
         </View>
-      </View>
+      </Pressable>
     );
   };
 
