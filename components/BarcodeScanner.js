@@ -26,6 +26,13 @@ function ScannerModal({ onClose, onScanned }) {
   // Default on: most scanning happens indoors and the light helps it lock focus.
   const [torch, setTorch] = useState(true);
   const [zoom, setZoom] = useState(0);
+
+  // "Focus pump": nudging zoom makes the camera reconfigure, which usually
+  // starts a fresh autofocus cycle. Deliberate press only, no constant jitter.
+  const refocus = () => {
+    setZoom((current) => Math.min(1, current + 0.05));
+    setTimeout(() => setZoom((current) => Math.max(0, current - 0.05)), 400);
+  };
   const lastScan = useRef({ data: null, at: 0 });
   const requestedPermission = useRef(false);
 
@@ -95,6 +102,9 @@ function ScannerModal({ onClose, onScanned }) {
             <Text style={[styles.controlText, torch && styles.controlTextActive]}>
               {torch ? 'Light on' : 'Light off'}
             </Text>
+          </Pressable>
+          <Pressable style={styles.control} onPress={refocus}>
+            <Text style={styles.controlText}>Refocus</Text>
           </Pressable>
           {[0, 0.15, 0.3, 0.45].map((level, index) => (
             <Pressable
