@@ -261,6 +261,23 @@ def parse_thread(path):
     title_price = MONEY.search(item)
     if title_price:
         prices.append(int(title_price.group(1)))
+
+    # What the seller was asking. Facebook does not export the listing itself,
+    # but price-change notices ("reduced the price to $120 for ...") and a
+    # listing title carrying a price do survive in the chat.
+    asking = ""
+    for pattern in (
+        r"reduced the price to \$([\d,]+)",
+        r"changed the listing title to[^\n]*?\$([\d,]+)",
+    ):
+        match = re.search(pattern, joined, re.I)
+        if match:
+            asking = match.group(1).replace(",", "")
+            break
+    if not asking:
+        title_match = MONEY.search(item)
+        if title_match:
+            asking = title_match.group(1)
     prices = [p for p in prices if 5 <= p <= 5000]
     prices_present = bool(prices)
 
@@ -289,6 +306,7 @@ def parse_thread(path):
         "counterparty": counterparty,
         "item": item[:120],
         "price": prices[-1] if prices else "",
+        "asking": asking,
         "address": address,
         "confidence": confidence,
         "messages": message_count,
@@ -340,6 +358,7 @@ def main():
         "counterparty",
         "item",
         "price",
+        "asking",
         "address",
         "score",
         "pickup_signals",

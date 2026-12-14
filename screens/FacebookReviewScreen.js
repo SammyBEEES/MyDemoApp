@@ -345,6 +345,7 @@ export default function FacebookReviewScreen() {
         </Text>
         <Text style={styles.why}>
           {item.confidence} · {item.messages || 0} msgs{ item.created ? ` · ${item.created} purchase(s) made` : ''}
+          {item.asking ? ` · asked $${item.asking}` : ''}
           {item.price ? ' · price found' : ' · no price'}
         </Text>
 
@@ -496,6 +497,7 @@ export default function FacebookReviewScreen() {
                     <Text style={styles.why}>
                       {candidate.counterparty} · {candidate.date} · {candidate.confidence} ·{' '}
                       {candidate.messages || 0} msgs
+                      {candidate.asking ? ` · asked $${candidate.asking}` : ''}
                     </Text>
                     <Text style={styles.snippetText} numberOfLines={3}>
                       {candidate.snippet || ''}
