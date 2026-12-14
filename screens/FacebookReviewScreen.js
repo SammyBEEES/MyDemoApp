@@ -126,6 +126,7 @@ export default function FacebookReviewScreen() {
   const [filter, setFilter] = useState('strong');
   const [mode, setMode] = useState('list');
   const [cursor, setCursor] = useState(0);
+  const [history, setHistory] = useState([]);
   const [prices, setPrices] = useState({});
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
@@ -144,6 +145,7 @@ export default function FacebookReviewScreen() {
     try {
       const data = await listFacebookCandidates();
       setCandidates(data);
+      setHistory([]);
     } catch (error) {
       Alert.alert('Could not load', error.message || 'Try again.');
     } finally {
@@ -187,7 +189,7 @@ export default function FacebookReviewScreen() {
     };
   }, [candidates]);
 
-  const decide = async (candidate, decision) => {
+  const decide = async (candidate, decision, { record = true } = {}) => {
     // Optimistic: update the row immediately, then persist in the background.
     const previous = candidate.decision || null;
     setCandidates((current) =>
@@ -195,6 +197,19 @@ export default function FacebookReviewScreen() {
         entry.thread === candidate.thread ? { ...entry, decision } : entry
       )
     );
+    if (record) {
+      setHistory((current) =>
+        [
+          ...current,
+          {
+            thread: candidate.thread,
+            item: candidate.item || 'listing',
+            previous,
+            label: decision === 'keep' ? 'Keep' : 'Skip',
+          },
+        ].slice(-20)
+      );
+    }
     try {
       await decideFacebookCandidate({
         thread: candidate.thread,
@@ -208,8 +223,20 @@ export default function FacebookReviewScreen() {
           entry.thread === candidate.thread ? { ...entry, decision: previous } : entry
         )
       );
+      if (record) setHistory((current) => current.slice(0, -1));
       Alert.alert('Could not save', error.message || 'Try again.');
     }
+  };
+
+  const undoLast = () => {
+    const last = history[history.length - 1];
+    if (!last) return;
+    setHistory((current) => current.slice(0, -1));
+    const candidate = candidates.find((entry) => entry.thread === last.thread) || {
+      thread: last.thread,
+      item: last.item,
+    };
+    decide(candidate, last.previous || 'clear', { record: false });
   };
 
   const openTranscript = async (candidate) => {
@@ -536,6 +563,16 @@ export default function FacebookReviewScreen() {
         />
       )}
 
+      {!listOnly && history.length > 0 ? (
+        <View style={[styles.undoBar, { paddingBottom: insets.bottom + 8 }]}>
+          <TouchableOpacity style={styles.undoButton} onPress={undoLast}>
+            <Text style={styles.undoButtonText} numberOfLines={1}>
+              Undo {history[history.length - 1].label} · {history[history.length - 1].item}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
 
       <Modal
         visible={purchaseForm !== null}
@@ -772,6 +809,22 @@ const createStyles = (colors) =>
     skipText: { color: '#b00020', fontWeight: '700' },
     undo: { borderWidth: 1, borderColor: colors.border },
     undoText: { color: colors.text, fontWeight: '700' },
+    undoBar: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.card,
+      paddingHorizontal: 16,
+      paddingTop: 10,
+    },
+    undoButton: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      paddingVertical: 14,
+      paddingHorizontal: 14,
+      alignItems: 'center',
+    },
+    undoButtonText: { color: colors.text, fontWeight: '700', fontSize: 14 },
     empty: { color: colors.muted, textAlign: 'center', marginTop: 30, marginBottom: 16 },
     emptyWrap: { alignItems: 'center' },
     bottomBar: {
