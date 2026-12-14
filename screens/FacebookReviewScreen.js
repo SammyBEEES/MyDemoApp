@@ -158,9 +158,6 @@ export default function FacebookReviewScreen() {
       .sort((a, b) => (b.score || 0) - (a.score || 0));
   }, [candidates, filter]);
 
-  // Swipe only ever acts on undecided rows, even if the filter shows decided ones.
-  const swipePool = useMemo(() => visible.filter((candidate) => !candidate.decision), [visible]);
-
   const counts = useMemo(() => {
     const pending = candidates.filter((c) => !c.decision);
     return {
@@ -408,24 +405,15 @@ export default function FacebookReviewScreen() {
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
       ) : mode === 'swipe' ? (
         <View style={styles.swipeWrap}>
-          {swipePool.length === 0 ? (
-            <View style={styles.emptyWrap}>
-              <Text style={styles.empty}>
-                {visible.length > 0
-                  ? 'These are already reviewed — use List to work through them.'
-                  : 'Nothing left in this filter.'}
-              </Text>
-              {visible.length > 0 ? (
-                <Button title="Switch to List" onPress={() => setMode('list')} />
-              ) : null}
-            </View>
+          {visible.length === 0 ? (
+            <Text style={styles.empty}>Nothing left in this filter.</Text>
           ) : (
             <>
               <SwipeCard
-                key={swipePool[0].thread}
-                candidate={swipePool[0]}
-                onKeep={() => decide(swipePool[0], 'keep')}
-                onSkip={() => decide(swipePool[0], 'skip')}
+                key={visible[0].thread}
+                candidate={visible[0]}
+                onKeep={() => !visible[0].decision && decide(visible[0], 'keep')}
+                onSkip={() => !visible[0].decision && decide(visible[0], 'skip')}
                 renderBody={(candidate) => (
                   <View style={styles.swipeCard}>
                     {candidate.photo ? (
@@ -471,18 +459,39 @@ export default function FacebookReviewScreen() {
                 )}
               />
               <View style={styles.swipeActions}>
-                <TouchableOpacity
-                  style={[styles.action, styles.skip]}
-                  onPress={() => decide(swipePool[0], 'skip')}
-                >
-                  <Text style={styles.skipText}>Skip</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.action, styles.keep]}
-                  onPress={() => decide(swipePool[0], 'keep')}
-                >
-                  <Text style={styles.keepText}>Keep</Text>
-                </TouchableOpacity>
+                {visible[0].decision ? (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.action, styles.skip]}
+                      onPress={() => decide(visible[0], 'clear')}
+                    >
+                      <Text style={styles.skipText}>Undo</Text>
+                    </TouchableOpacity>
+                    {visible[0].decision === 'keep' && !visible[0].imported ? (
+                      <TouchableOpacity
+                        style={[styles.action, styles.keep]}
+                        onPress={() => openPurchaseForm(visible[0])}
+                      >
+                        <Text style={styles.keepText}>Create purchase</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.action, styles.skip]}
+                      onPress={() => decide(visible[0], 'skip')}
+                    >
+                      <Text style={styles.skipText}>Skip</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.action, styles.keep]}
+                      onPress={() => decide(visible[0], 'keep')}
+                    >
+                      <Text style={styles.keepText}>Keep</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
             </>
           )}
