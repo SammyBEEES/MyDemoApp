@@ -23,7 +23,7 @@ export const parseIsoDate = (value) => {
 export const formatDisplayDate = (value) => {
   const date = parseIsoDate(value);
   if (!date) return '';
-  return `${MONTHS[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${date.getFullYear()}`;
+  return `${pad(date.getMonth() + 1)}/${pad(date.getDate())}/${date.getFullYear()}`;
 };
 
 export default function DateField({ value, onChange, placeholder = 'Select date', style, textStyle }) {
