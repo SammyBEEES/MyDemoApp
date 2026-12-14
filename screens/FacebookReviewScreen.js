@@ -166,7 +166,13 @@ export default function FacebookReviewScreen() {
     return candidates
       .filter((candidate) => (includeDecided ? Boolean(candidate.decision) : !candidate.decision))
       .filter(entry.match)
-      .sort((a, b) => (b.score || 0) - (a.score || 0));
+      // All is the catch-everything view, so put the longest conversations
+      // first - those are the ones with a real negotiation in them.
+      .sort((a, b) =>
+        filter === 'all'
+          ? (b.messages || 0) - (a.messages || 0)
+          : (b.score || 0) - (a.score || 0)
+      );
   }, [candidates, filter]);
 
   // Swipe walks every row the filter shows, including already-decided ones,
