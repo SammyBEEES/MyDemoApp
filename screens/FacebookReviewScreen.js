@@ -48,10 +48,17 @@ const FILTERS = [
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
-function SwipeCard({ candidate, onKeep, onSkip, renderBody }) {
+function SwipeCard({ candidate, locked, onKeep, onSkip, renderBody }) {
   const position = useRef(new Animated.Value(0)).current;
 
+  // A card that is already decided cannot be flipped, so it must never be
+  // flung off-screen - otherwise the swipe view looks empty while the list
+  // still has rows to show.
   const fling = (direction) => {
+    if (locked) {
+      Animated.spring(position, { toValue: 0, useNativeDriver: true }).start();
+      return;
+    }
     Animated.timing(position, {
       toValue: direction * SCREEN_WIDTH * 1.4,
       duration: 180,
@@ -65,7 +72,7 @@ function SwipeCard({ candidate, onKeep, onSkip, renderBody }) {
   const responder = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 8,
+        onMoveShouldSetPanResponder: (_, gesture) => !locked && Math.abs(gesture.dx) > 8,
         onPanResponderMove: (_, gesture) => position.setValue(gesture.dx),
         onPanResponderRelease: (_, gesture) => {
           if (gesture.dx > 110) fling(1);
@@ -76,7 +83,7 @@ function SwipeCard({ candidate, onKeep, onSkip, renderBody }) {
         },
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [position]
+    [position, locked]
   );
 
   const rotate = position.interpolate({
@@ -118,6 +125,7 @@ export default function FacebookReviewScreen() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('strong');
   const [mode, setMode] = useState('list');
+  const [cursor, setCursor] = useState(0);
   const [prices, setPrices] = useState({});
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
@@ -157,6 +165,15 @@ export default function FacebookReviewScreen() {
       .filter(entry.match)
       .sort((a, b) => (b.score || 0) - (a.score || 0));
   }, [candidates, filter]);
+
+  // Swipe walks every row the filter shows, including already-decided ones,
+  // so Shortlist and Reviewed work the same way as Strong.
+  const swipeCard = visible.length ? visible[cursor % visible.length] : null;
+  const swipeIndex = visible.length ? (cursor % visible.length) + 1 : 0;
+
+  useEffect(() => {
+    setCursor(0);
+  }, [filter]);
 
   const counts = useMemo(() => {
     const pending = candidates.filter((c) => !c.decision);
@@ -402,15 +419,20 @@ export default function FacebookReviewScreen() {
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
       ) : mode === 'swipe' ? (
         <View style={styles.swipeWrap}>
-          {visible.length === 0 ? (
+          {!swipeCard ? (
             <Text style={styles.empty}>Nothing left in this filter.</Text>
           ) : (
             <>
+              <Text style={styles.swipeCounter}>
+                {swipeIndex} of {visible.length}
+                {swipeCard.decision ? ` \u00b7 ${swipeCard.decision}` : ''}
+              </Text>
               <SwipeCard
-                key={visible[0].thread}
-                candidate={visible[0]}
-                onKeep={() => !visible[0].decision && decide(visible[0], 'keep')}
-                onSkip={() => !visible[0].decision && decide(visible[0], 'skip')}
+                key={swipeCard.thread}
+                candidate={swipeCard}
+                locked={Boolean(swipeCard.decision)}
+                onKeep={() => decide(swipeCard, 'keep')}
+                onSkip={() => decide(swipeCard, 'skip')}
                 renderBody={(candidate) => (
                   <View style={styles.swipeCard}>
                     {candidate.photo ? (
@@ -456,34 +478,40 @@ export default function FacebookReviewScreen() {
                 )}
               />
               <View style={styles.swipeActions}>
-                {visible[0].decision ? (
+                {swipeCard.decision ? (
                   <>
                     <TouchableOpacity
                       style={[styles.action, styles.skip]}
-                      onPress={() => decide(visible[0], 'clear')}
+                      onPress={() => decide(swipeCard, 'clear')}
                     >
                       <Text style={styles.skipText}>Undo</Text>
                     </TouchableOpacity>
-                    {visible[0].decision === 'keep' && !visible[0].imported ? (
+                    {swipeCard.decision === 'keep' && !swipeCard.imported ? (
                       <TouchableOpacity
                         style={[styles.action, styles.keep]}
-                        onPress={() => openPurchaseForm(visible[0])}
+                        onPress={() => openPurchaseForm(swipeCard)}
                       >
                         <Text style={styles.keepText}>Create purchase</Text>
                       </TouchableOpacity>
                     ) : null}
+                    <TouchableOpacity
+                      style={[styles.action, styles.undo]}
+                      onPress={() => setCursor((value) => value + 1)}
+                    >
+                      <Text style={styles.undoText}>Next</Text>
+                    </TouchableOpacity>
                   </>
                 ) : (
                   <>
                     <TouchableOpacity
                       style={[styles.action, styles.skip]}
-                      onPress={() => decide(visible[0], 'skip')}
+                      onPress={() => decide(swipeCard, 'skip')}
                     >
                       <Text style={styles.skipText}>Skip</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.action, styles.keep]}
-                      onPress={() => decide(visible[0], 'keep')}
+                      onPress={() => decide(swipeCard, 'keep')}
                     >
                       <Text style={styles.keepText}>Keep</Text>
                     </TouchableOpacity>
@@ -676,6 +704,13 @@ const createStyles = (colors) =>
     swipeTitle: { color: colors.text, fontWeight: '800', fontSize: 20, marginBottom: 6 },
     snippetText: { color: colors.muted, fontSize: 13, marginBottom: 10 },
     swipeActions: { flexDirection: 'row', gap: 12, marginTop: 16 },
+    swipeCounter: {
+      color: colors.muted,
+      fontSize: 12,
+      fontWeight: '700',
+      marginBottom: 8,
+      textAlign: 'right',
+    },
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 8,
