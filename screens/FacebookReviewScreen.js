@@ -3,6 +3,10 @@ import {
   View,
   Text,
   Image,
+  Animated,
+  PanResponder,
+  Dimensions,
+  Button,
   FlatList,
   TextInput,
   TouchableOpacity,
@@ -42,6 +46,70 @@ const FILTERS = [
   { key: 'reviewed', label: 'Reviewed', match: (c) => Boolean(c.decision) },
 ];
 
+const SCREEN_WIDTH = Dimensions.get('window').width;
+
+function SwipeCard({ candidate, onKeep, onSkip, renderBody }) {
+  const position = useRef(new Animated.Value(0)).current;
+
+  const fling = (direction) => {
+    Animated.timing(position, {
+      toValue: direction * SCREEN_WIDTH * 1.4,
+      duration: 180,
+      useNativeDriver: true,
+    }).start(() => {
+      if (direction > 0) onKeep();
+      else onSkip();
+    });
+  };
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 8,
+        onPanResponderMove: (_, gesture) => position.setValue(gesture.dx),
+        onPanResponderRelease: (_, gesture) => {
+          if (gesture.dx > 110) fling(1);
+          else if (gesture.dx < -110) fling(-1);
+          else {
+            Animated.spring(position, { toValue: 0, useNativeDriver: true }).start();
+          }
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [position]
+  );
+
+  const rotate = position.interpolate({
+    inputRange: [-SCREEN_WIDTH, 0, SCREEN_WIDTH],
+    outputRange: ['-12deg', '0deg', '12deg'],
+  });
+  const keepOpacity = position.interpolate({
+    inputRange: [0, 110],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const skipOpacity = position.interpolate({
+    inputRange: [-110, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <Animated.View
+      {...responder.panHandlers}
+      style={{ transform: [{ translateX: position }, { rotate }] }}
+    >
+      {renderBody(candidate)}
+      <Animated.Text style={[{ position: 'absolute', top: 18, right: 22, color: '#2e7d32', fontWeight: '800', fontSize: 22 }, { opacity: keepOpacity }]}>
+        KEEP
+      </Animated.Text>
+      <Animated.Text style={[{ position: 'absolute', top: 18, left: 22, color: '#b00020', fontWeight: '800', fontSize: 22 }, { opacity: skipOpacity }]}>
+        SKIP
+      </Animated.Text>
+    </Animated.View>
+  );
+}
+
 export default function FacebookReviewScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -49,6 +117,7 @@ export default function FacebookReviewScreen() {
   const [candidates, setCandidates] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('strong');
+  const [mode, setMode] = useState('list');
   const [prices, setPrices] = useState({});
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
@@ -301,6 +370,19 @@ export default function FacebookReviewScreen() {
         <Text style={styles.status}>
           {counts.pending} to review · {counts.kept} shortlisted · {counts.imported} imported
         </Text>
+        <View style={styles.modeRow}>
+          {['list', 'swipe'].map((option) => (
+            <TouchableOpacity
+              key={option}
+              style={[styles.modeButton, mode === option && styles.modeActive]}
+              onPress={() => setMode(option)}
+            >
+              <Text style={[styles.modeText, mode === option && styles.modeTextActive]}>
+                {option === 'list' ? 'List' : 'Swipe'}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           {FILTERS.map((option) => (
             <TouchableOpacity
@@ -318,6 +400,78 @@ export default function FacebookReviewScreen() {
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
+      ) : mode === 'swipe' ? (
+        <View style={styles.swipeWrap}>
+          {visible.length === 0 ? (
+            <Text style={styles.empty}>Nothing left in this filter.</Text>
+          ) : (
+            <>
+              <SwipeCard
+                key={visible[0].thread}
+                candidate={visible[0]}
+                onKeep={() => decide(visible[0], 'keep')}
+                onSkip={() => decide(visible[0], 'skip')}
+                renderBody={(candidate) => (
+                  <View style={styles.swipeCard}>
+                    {candidate.photo ? (
+                      <Image
+                        style={styles.swipeImage}
+                        source={{
+                          uri: `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
+                            candidate.thread
+                          )}/${encodeURIComponent(candidate.photo)}`,
+                        }}
+                      />
+                    ) : (
+                      <View style={[styles.swipeImage, styles.cardThumbEmpty]} />
+                    )}
+                    <Text style={styles.swipeTitle} numberOfLines={3}>
+                      {candidate.item || 'Untitled listing'}
+                    </Text>
+                    <Text style={styles.why}>
+                      {candidate.counterparty} · {candidate.date} · {candidate.confidence} ·{' '}
+                      {candidate.messages || 0} msgs
+                    </Text>
+                    <Text style={styles.snippetText} numberOfLines={4}>
+                      {candidate.snippet || ''}
+                    </Text>
+                    <View style={styles.priceRow}>
+                      <Text style={styles.priceLabel}>Price</Text>
+                      <TextInput
+                        style={styles.priceInput}
+                        value={String(prices[candidate.thread] ?? candidate.price ?? '')}
+                        onChangeText={(text) =>
+                          setPrices((current) => ({ ...current, [candidate.thread]: text }))
+                        }
+                        keyboardType="decimal-pad"
+                        placeholder="0.00"
+                        placeholderTextColor={colors.muted}
+                      />
+                    </View>
+                    <Button
+                      title="Open conversation"
+                      onPress={() => openTranscript(candidate)}
+                    />
+                  </View>
+                )}
+              />
+              <View style={styles.swipeActions}>
+                <TouchableOpacity
+                  style={[styles.action, styles.skip]}
+                  onPress={() => decide(visible[0], 'skip')}
+                >
+                  <Text style={styles.skipText}>Skip</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.action, styles.keep]}
+                  onPress={() => decide(visible[0], 'keep')}
+                >
+                  <Text style={styles.keepText}>Keep</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </View>
       ) : (
         <FlatList
           data={visible}
@@ -478,6 +632,29 @@ const createStyles = (colors) =>
     header: { paddingHorizontal: 16, paddingTop: 12 },
     status: { color: colors.muted, fontSize: 13, marginBottom: 10 },
     filters: { gap: 8, paddingBottom: 10 },
+    modeRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+    modeButton: {
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    modeActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+    modeText: { color: colors.text, fontWeight: '700', fontSize: 12 },
+    modeTextActive: { color: '#fff' },
+    swipeWrap: { flex: 1, padding: 16 },
+    swipeCard: {
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 16,
+      padding: 14,
+    },
+    swipeImage: { width: '100%', height: 240, borderRadius: 12, marginBottom: 12, backgroundColor: '#00000011' },
+    swipeTitle: { color: colors.text, fontWeight: '800', fontSize: 20, marginBottom: 6 },
+    snippetText: { color: colors.muted, fontSize: 13, marginBottom: 10 },
+    swipeActions: { flexDirection: 'row', gap: 12, marginTop: 16 },
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 8,
