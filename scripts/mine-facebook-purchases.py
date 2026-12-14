@@ -276,6 +276,19 @@ def parse_thread(path):
             asking = match.group(1).replace(",", "")
             break
     if not asking:
+        # Sellers often answer with just the number ("40", "35 obo").
+        for message in messages:
+            if message["sender"].lower().startswith("samuel"):
+                continue
+            body = message["body"].strip()
+            if len(body) <= 24:
+                match = SHORT_NUMBER.match(body)
+                if match:
+                    value = int(match.group(1))
+                    if 5 <= value <= 5000:
+                        asking = str(value)
+                        break
+    if not asking:
         # Otherwise the first price the other side quoted is their ask: that is
         # what was on the listing, before any haggling. Sellers write both
         # "$40" and "40$", so accept either.
