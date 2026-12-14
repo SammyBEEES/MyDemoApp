@@ -25,6 +25,7 @@ TIMESTAMP = re.compile(
 )
 MONEY = re.compile(r"\$\s?(\d{1,5})(?:\.\d{2})?")
 BARE_MONEY = re.compile(r"\b(\d{2,4})\s?(?:cash|dollars|obo|each|for all|for the)\b", re.I)
+TRAILING_MONEY = re.compile(r"\b(\d{2,5})\s?\$")
 # Short negotiation lines like "300?" or "how about 250"
 SHORT_NUMBER = re.compile(r"^[^a-zA-Z]{0,12}(\d{2,4})\s*(?:\?|$|obo|cash)?$", re.I)
 BUYER_HINTS = re.compile(
@@ -274,6 +275,19 @@ def parse_thread(path):
         if match:
             asking = match.group(1).replace(",", "")
             break
+    if not asking:
+        # Otherwise the first price the other side quoted is their ask: that is
+        # what was on the listing, before any haggling. Sellers write both
+        # "$40" and "40$", so accept either.
+        for message in messages:
+            if message["sender"].lower().startswith("samuel"):
+                continue
+            match = MONEY.search(message["body"]) or TRAILING_MONEY.search(message["body"])
+            if match:
+                candidate_price = int(match.group(1).replace(",", ""))
+                if 5 <= candidate_price <= 5000:
+                    asking = str(candidate_price)
+                    break
     if not asking:
         title_match = MONEY.search(item)
         if title_match:

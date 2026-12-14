@@ -214,7 +214,7 @@ export default function FacebookReviewScreen() {
       await decideFacebookCandidate({
         thread: candidate.thread,
         decision,
-        price: prices[candidate.thread] ?? candidate.price ?? '',
+        price: prices[candidate.thread] ?? candidate.asking ?? candidate.price ?? '',
         address: candidate.address || '',
       });
     } catch (error) {
@@ -257,7 +257,7 @@ export default function FacebookReviewScreen() {
     setPurchaseForm({
       thread: candidate.thread,
       name: candidate.item || 'Facebook purchase',
-      amount: String(prices[candidate.thread] ?? candidate.price ?? ''),
+      amount: String(prices[candidate.thread] ?? candidate.asking ?? candidate.price ?? ''),
       date: candidate.date || '',
     });
   };
@@ -345,8 +345,7 @@ export default function FacebookReviewScreen() {
         </Text>
         <Text style={styles.why}>
           {item.confidence} · {item.messages || 0} msgs{ item.created ? ` · ${item.created} purchase(s) made` : ''}
-          {item.asking ? ` · asked $${item.asking}` : ''}
-          {item.price ? ' · price found' : ' · no price'}
+          {item.asking ? ` · listed $${item.asking}` : item.price ? ' · price in chat' : ' · no price'}
         </Text>
 
         <TouchableOpacity onPress={() => openTranscript(item)}>
@@ -360,7 +359,7 @@ export default function FacebookReviewScreen() {
           <Text style={styles.priceLabel}>Price</Text>
           <TextInput
             style={styles.priceInput}
-            value={String(prices[item.thread] ?? item.price ?? '')}
+            value={String(prices[item.thread] ?? item.asking ?? item.price ?? '')}
             onChangeText={(text) => setPrices((current) => ({ ...current, [item.thread]: text }))}
             keyboardType="decimal-pad"
             placeholder="0.00"
@@ -506,7 +505,7 @@ export default function FacebookReviewScreen() {
                       <Text style={styles.priceLabel}>Price</Text>
                       <TextInput
                         style={styles.priceInput}
-                        value={String(prices[candidate.thread] ?? candidate.price ?? '')}
+                        value={String(prices[candidate.thread] ?? candidate.asking ?? candidate.price ?? '')}
                         onChangeText={(text) =>
                           setPrices((current) => ({ ...current, [candidate.thread]: text }))
                         }
