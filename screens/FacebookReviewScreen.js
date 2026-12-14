@@ -158,6 +158,9 @@ export default function FacebookReviewScreen() {
       .sort((a, b) => (b.score || 0) - (a.score || 0));
   }, [candidates, filter]);
 
+  // Swipe only ever acts on undecided rows, even if the filter shows decided ones.
+  const swipePool = useMemo(() => visible.filter((candidate) => !candidate.decision), [visible]);
+
   const counts = useMemo(() => {
     const pending = candidates.filter((c) => !c.decision);
     return {
@@ -402,15 +405,15 @@ export default function FacebookReviewScreen() {
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
       ) : mode === 'swipe' ? (
         <View style={styles.swipeWrap}>
-          {visible.length === 0 ? (
+          {swipePool.length === 0 ? (
             <Text style={styles.empty}>Nothing left in this filter.</Text>
           ) : (
             <>
               <SwipeCard
-                key={visible[0].thread}
-                candidate={visible[0]}
-                onKeep={() => decide(visible[0], 'keep')}
-                onSkip={() => decide(visible[0], 'skip')}
+                key={swipePool[0].thread}
+                candidate={swipePool[0]}
+                onKeep={() => decide(swipePool[0], 'keep')}
+                onSkip={() => decide(swipePool[0], 'skip')}
                 renderBody={(candidate) => (
                   <View style={styles.swipeCard}>
                     {candidate.photo ? (
@@ -458,13 +461,13 @@ export default function FacebookReviewScreen() {
               <View style={styles.swipeActions}>
                 <TouchableOpacity
                   style={[styles.action, styles.skip]}
-                  onPress={() => decide(visible[0], 'skip')}
+                  onPress={() => decide(swipePool[0], 'skip')}
                 >
                   <Text style={styles.skipText}>Skip</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.action, styles.keep]}
-                  onPress={() => decide(visible[0], 'keep')}
+                  onPress={() => decide(swipePool[0], 'keep')}
                 >
                   <Text style={styles.keepText}>Keep</Text>
                 </TouchableOpacity>
