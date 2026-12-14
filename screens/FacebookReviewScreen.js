@@ -455,10 +455,21 @@ export default function FacebookReviewScreen() {
             <Text style={styles.empty}>Nothing left in this filter.</Text>
           ) : (
             <>
-              <Text style={styles.swipeCounter}>
-                {swipeIndex} of {visible.length}
-                {swipeCard.decision ? ` \u00b7 ${swipeCard.decision}` : ''}
-              </Text>
+              <View style={styles.swipeTopRow}>
+                {history.length > 0 ? (
+                  <TouchableOpacity style={styles.undoChip} onPress={undoLast}>
+                    <Text style={styles.undoChipText} numberOfLines={1}>
+                      Undo {history[history.length - 1].label}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View />
+                )}
+                <Text style={styles.swipeCounter}>
+                  {swipeIndex} of {visible.length}
+                  {swipeCard.decision ? ` \u00b7 ${swipeCard.decision}` : ''}
+                </Text>
+              </View>
               <SwipeCard
                 key={swipeCard.thread}
                 candidate={swipeCard}
@@ -486,7 +497,7 @@ export default function FacebookReviewScreen() {
                       {candidate.counterparty} · {candidate.date} · {candidate.confidence} ·{' '}
                       {candidate.messages || 0} msgs
                     </Text>
-                    <Text style={styles.snippetText} numberOfLines={4}>
+                    <Text style={styles.snippetText} numberOfLines={3}>
                       {candidate.snippet || ''}
                     </Text>
                     <View style={styles.priceRow}>
@@ -563,7 +574,7 @@ export default function FacebookReviewScreen() {
         />
       )}
 
-      {!listOnly && history.length > 0 ? (
+      {!listOnly && mode === 'list' && history.length > 0 ? (
         <View style={[styles.undoBar, { paddingBottom: insets.bottom + 8 }]}>
           <TouchableOpacity style={styles.undoButton} onPress={undoLast}>
             <Text style={styles.undoButtonText} numberOfLines={1}>
@@ -750,7 +761,7 @@ const createStyles = (colors) =>
       borderRadius: 16,
       padding: 14,
     },
-    swipeImage: { width: '100%', height: 240, borderRadius: 12, marginBottom: 12, backgroundColor: '#00000011' },
+    swipeImage: { width: '100%', height: 200, borderRadius: 12, marginBottom: 10, backgroundColor: '#00000011' },
     swipeTitle: { color: colors.text, fontWeight: '800', fontSize: 20, marginBottom: 6 },
     snippetText: { color: colors.muted, fontSize: 13, marginBottom: 10 },
     swipeActions: { flexDirection: 'row', gap: 12, marginTop: 16 },
@@ -758,9 +769,23 @@ const createStyles = (colors) =>
       color: colors.muted,
       fontSize: 12,
       fontWeight: '700',
-      marginBottom: 8,
-      textAlign: 'right',
     },
+    swipeTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+      minHeight: 30,
+    },
+    undoChip: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 8,
+      paddingVertical: 5,
+      paddingHorizontal: 10,
+      maxWidth: '55%',
+    },
+    undoChipText: { color: colors.text, fontWeight: '700', fontSize: 12 },
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 8,
