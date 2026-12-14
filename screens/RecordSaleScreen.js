@@ -18,6 +18,7 @@ import { persistImage } from '../services/imageStorage';
 import { todayDateInput, parseDateInput } from '../services/dateUtils';
 import { Alert } from '../services/alert';
 import { useTheme } from '../theme/ThemeProvider';
+import DateField from '../components/DateField';
 
 const CHANNELS = [
   { key: 'local', label: 'Local' },
@@ -188,12 +189,12 @@ export default function RecordSaleScreen({ navigation, route }) {
         </View>
         <View style={styles.half}>
           <Text style={styles.label}>Date</Text>
-          <TextInput
+          <DateField
             style={styles.input}
+            textStyle={{ color: colors.text }}
             value={date}
-            onChangeText={setDate}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.muted}
+            onChange={setDate}
+            placeholder="Select date"
           />
         </View>
       </View>

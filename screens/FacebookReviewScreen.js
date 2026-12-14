@@ -26,6 +26,7 @@ import {
 import { getServerConfig } from '../services/serverConfig';
 import { Alert } from '../services/alert';
 import { useTheme } from '../theme/ThemeProvider';
+import DateField from '../components/DateField';
 
 const FILTERS = [
   { key: 'strong', label: 'Strong', match: (c) => c.confidence === 'purchase' || c.confidence === 'likely' },
@@ -720,11 +721,13 @@ export default function FacebookReviewScreen() {
               placeholder="0.00"
               placeholderTextColor={colors.muted}
             />
-            <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
-            <TextInput
+            <Text style={styles.fieldLabel}>Date</Text>
+            <DateField
               style={styles.formInput}
+              textStyle={{ color: colors.text }}
               value={purchaseForm?.date || ''}
-              onChangeText={(text) => setPurchaseForm((f) => ({ ...f, date: text }))}
+              onChange={(text) => setPurchaseForm((f) => ({ ...f, date: text }))}
+              placeholder="Select date"
             />
             <View style={styles.actions}>
               <TouchableOpacity style={[styles.action, styles.keep]} onPress={submitPurchase}>

@@ -11,6 +11,7 @@ import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
 import { saveNewPurchase } from '../services/capture';
 import { useTheme } from '../theme/ThemeProvider';
+import DateField from '../components/DateField';
 
 const purchaseLabel = (purchase) =>
   purchase?.name?.trim() ||
@@ -352,12 +353,12 @@ export default function PurchasesScreen({ navigation }) {
               keyboardType="numeric"
             />
             <Text style={styles.label}>Date purchased</Text>
-            <TextInput
+            <DateField
               style={styles.input}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.muted}
+              textStyle={{ color: colors.text }}
               value={purchaseDate}
-              onChangeText={setPurchaseDate}
+              onChange={setPurchaseDate}
+              placeholder="Select date"
             />
             <Text style={styles.label}>Started from</Text>
             <TextInput

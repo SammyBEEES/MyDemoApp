@@ -18,6 +18,7 @@ import { parseDateInput, formatDateInput, todayDateInput } from '../services/dat
 import PhotoPicker from '../components/PhotoPicker';
 import { uploadPhotoList, deletePhotoList } from '../services/imageStorage';
 import { useTheme } from '../theme/ThemeProvider';
+import DateField from '../components/DateField';
 
 const purchaseLabel = (purchase) =>
   purchase?.name?.trim() ||
@@ -674,12 +675,12 @@ export default function PurchaseDetailScreen({ route, navigation }) {
               keyboardType="numeric"
             />
             <Text style={styles.formLabel}>Date purchased</Text>
-            <TextInput
+            <DateField
               style={styles.input}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor={colors.muted}
+              textStyle={{ color: colors.text }}
               value={editDate}
-              onChangeText={setEditDate}
+              onChange={setEditDate}
+              placeholder="Select date"
             />
             <Text style={styles.formLabel}>Distance driven (miles, optional)</Text>
             <TextInput
