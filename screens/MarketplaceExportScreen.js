@@ -16,6 +16,7 @@ import { initDB } from '../db/init';
 import { getAllBoxes, getAllItems, setItemsFacebookListed } from '../services/inventoryRepo';
 import { Alert } from '../services/alert';
 import { ebayCompsUrl } from '../services/ebayLinks';
+import { marketplaceCategory } from '../services/marketplaceCategory';
 import { useTheme } from '../theme/ThemeProvider';
 
 const MAX_ROWS = 50;
@@ -120,6 +121,8 @@ export default function MarketplaceExportScreen({ navigation }) {
 
   const conditionFor = (item) => CONDITION_MAP[item.condition] || 'Used - Good';
 
+  const categoryFor = (item) => marketplaceCategory(item);
+
   const descriptionFor = (item) => {
     const parts = [];
     if (item.condition) parts.push(`Condition: ${item.condition}`);
@@ -149,7 +152,7 @@ export default function MarketplaceExportScreen({ navigation }) {
       unitPrice,
       conditionFor(item),
       descriptionFor(item).slice(0, 5000),
-      '',
+      categoryFor(item),
     ]);
 
     const sheet = XLSX.utils.aoa_to_sheet([
@@ -187,6 +190,7 @@ export default function MarketplaceExportScreen({ navigation }) {
           </Text>
           <Text style={styles.meta} numberOfLines={1}>
             {conditionFor(item)}
+            {categoryFor(item) ? ` · ${categoryFor(item)}` : ''}
             {item.listedPrice ? ` · listed $${item.listedPrice}` : ''}
             {item.facebookListed ? ' · FB listed' : ''}
           </Text>
@@ -217,6 +221,7 @@ export default function MarketplaceExportScreen({ navigation }) {
         <Text style={styles.count}>
           {selectedIds.length} / {MAX_ROWS} selected
         </Text>
+        <Text style={styles.meta}>Category is filled in for you (toys, electronics, music…)</Text>
         <View style={styles.chipRow}>
           <TouchableOpacity style={styles.chip} onPress={selectAll} activeOpacity={0.8}>
             <Text style={styles.chipText}>All ({Math.min(items.length, MAX_ROWS)})</Text>
