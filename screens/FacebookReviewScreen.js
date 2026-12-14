@@ -388,10 +388,7 @@ export default function FacebookReviewScreen() {
             <TouchableOpacity
               key={option.key}
               style={[styles.chip, filter === option.key && styles.chipActive]}
-              onPress={() => {
-                setFilter(option.key);
-                if (option.key === 'shortlist' || option.key === 'reviewed') setMode('list');
-              }}
+              onPress={() => setFilter(option.key)}
             >
               <Text style={[styles.chipText, filter === option.key && styles.chipTextActive]}>
                 {option.label}
