@@ -173,9 +173,14 @@ def parse_thread(path):
 
     if role == "sale":
         confidence = "sale"
-    elif address_tmp or buyer_hits >= 2:
+    elif address_tmp:
         confidence = "purchase"
-    elif role == "purchase" and buyer_hits >= 1:
+    elif buyer_hits >= 2 and message_count >= 5:
+        confidence = "purchase"
+    elif buyer_hits >= 2:
+        # Short thread, no address: looks like intent but not proof.
+        confidence = "weak"
+    elif role == "purchase" and buyer_hits >= 1 and message_count >= 5:
         confidence = "likely"
     elif role == "purchase" and message_count >= 8:
         # Long negotiation with a sold notice: usually a real deal.
@@ -204,7 +209,7 @@ def parse_thread(path):
         role = "unknown"
     if confidence == "sale":
         role = "sale"
-    elif confidence in ("unclassified", "none", "no_reply"):
+    elif confidence in ("unclassified", "none", "no_reply", "weak"):
         role = "unknown"
     else:
         role = "purchase"

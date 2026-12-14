@@ -26,7 +26,12 @@ import { useTheme } from '../theme/ThemeProvider';
 
 const FILTERS = [
   { key: 'strong', label: 'Strong', match: (c) => c.confidence === 'purchase' || c.confidence === 'likely' },
-  { key: 'maybe', label: 'Maybe', match: (c) => c.confidence === 'maybe' || c.confidence === 'unclassified' },
+  {
+    key: 'maybe',
+    label: 'Maybe',
+    match: (c) =>
+      c.confidence === 'maybe' || c.confidence === 'unclassified' || c.confidence === 'weak',
+  },
   { key: 'all', label: 'All', match: () => true },
   { key: 'sales', label: 'Sales', match: (c) => c.role === 'sale' },
   {
