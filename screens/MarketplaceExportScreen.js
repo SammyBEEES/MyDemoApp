@@ -168,7 +168,9 @@ export default function MarketplaceExportScreen({ navigation }) {
       Alert.alert('Use the browser', 'The photo board works best on your computer.');
       return;
     }
-    const url = `${window.location.origin}/api/inventory/marketplace/photos`;
+    const ids = selectedIds;
+    const query = ids.length ? `?ids=${encodeURIComponent(ids.join(','))}` : '';
+    const url = `${window.location.origin}/api/inventory/marketplace/photos${query}`;
     Linking.openURL(url);
   };
 

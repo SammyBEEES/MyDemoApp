@@ -921,7 +921,13 @@ export const createInventoryRouter = () => {
   // photos so they can be dragged straight into Facebook's uploader.
   router.get('/marketplace/image', async (req, res) => {
     const target = String(req.query.url || '');
-    if (!/^https:\/\/i\.ebayimg\.com\//i.test(target)) {
+    let isOwnUpload = false;
+    try {
+      isOwnUpload = new URL(target).pathname.startsWith('/uploads/');
+    } catch {
+      isOwnUpload = false;
+    }
+    if (!/^https:\/\/i\.ebayimg\.com\//i.test(target) && !isOwnUpload) {
       return res.status(400).send('Unsupported image host');
     }
     try {
@@ -938,7 +944,10 @@ export const createInventoryRouter = () => {
   });
 
   router.get('/marketplace/photos', (req, res) => {
-    const rows = db
+    const idsParam = String(req.query.ids || '').trim();
+    const wanted = idsParam ? new Set(idsParam.split(',').filter(Boolean)) : null;
+
+    let rows = db
       .prepare(
         `SELECT id, name, condition, imageUri, photoUris, ebayItemId, listedPrice
          FROM items
@@ -946,6 +955,10 @@ export const createInventoryRouter = () => {
          ORDER BY createdAt DESC`
       )
       .all();
+
+    // Opened from the export screen with the boxes ticked there: show exactly
+    // those listings, not everything in stock.
+    if (wanted) rows = rows.filter((row) => wanted.has(row.id));
 
     const esc = (value) =>
       String(value ?? '')
@@ -956,13 +969,41 @@ export const createInventoryRouter = () => {
 
     const cards = rows
       .map((row, index) => {
-        const photos = [...new Set([...(parsePhotoList(row.photoUris)), row.imageUri].filter(Boolean))];
+        // Same photo can be stored as "/uploads/x.jpg" and
+        // "https://host/uploads/x.jpg" - keep one copy.
+        const photoKey = (uri) => {
+          try {
+            return new URL(uri, 'http://board').pathname;
+          } catch {
+            return uri;
+          }
+        };
+        const seen = new Set();
+        const photos = [];
+        for (const uri of [...parsePhotoList(row.photoUris), row.imageUri]) {
+          if (!uri) continue;
+          const key = photoKey(uri);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          photos.push(uri);
+        }
         if (photos.length === 0) return '';
         const images = photos
           .map((uri) => {
-            const src = /^https?:\/\//i.test(uri)
-              ? `/api/inventory/marketplace/image?url=${encodeURIComponent(uri)}`
-              : uri;
+            let src = uri;
+            if (/^https?:\/\//i.test(uri)) {
+              let sameHost = false;
+              try {
+                sameHost = new URL(uri).host === req.get('host');
+              } catch {
+                sameHost = false;
+              }
+              // Photos on this server are served straight from /uploads, so the
+              // browser can load them without the image proxy.
+              src = sameHost
+                ? new URL(uri).pathname
+                : `/api/inventory/marketplace/image?url=${encodeURIComponent(uri)}`;
+            }
             return `<img src="${esc(src)}" draggable="true" loading="lazy" alt="" />`;
           })
           .join('');
@@ -1009,7 +1050,7 @@ export const createInventoryRouter = () => {
 </style></head>
 <body>
   <h1>Marketplace photo board</h1>
-  <p class="hint">${rows.length} item(s). Drag a photo straight into the Facebook uploader, or right-click to save.</p>
+  <p class="hint">${rows.length} item(s)${wanted ? ' from your selection' : ''}. Drag a photo straight into the Facebook uploader, or right-click to save.</p>
   <div id="list">${cards || '<p>No in-stock items with photos.</p>'}</div>
 </body></html>`);
   });
