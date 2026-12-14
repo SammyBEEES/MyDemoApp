@@ -6,7 +6,6 @@ import {
   Animated,
   PanResponder,
   Dimensions,
-  Button,
   FlatList,
   TextInput,
   TouchableOpacity,
@@ -104,7 +103,7 @@ function SwipeCard({ candidate, locked, onKeep, onSkip, renderBody }) {
   return (
     <Animated.View
       {...responder.panHandlers}
-      style={{ transform: [{ translateX: position }, { rotate }] }}
+      style={{ flex: 1, transform: [{ translateX: position }, { rotate }] }}
     >
       {renderBody(candidate)}
       <Animated.Text style={[{ position: 'absolute', top: 18, right: 22, color: '#2e7d32', fontWeight: '800', fontSize: 22 }, { opacity: keepOpacity }]}>
@@ -134,6 +133,8 @@ export default function FacebookReviewScreen() {
   const transcriptRef = useRef(null);
   const [baseUrl, setBaseUrl] = useState('');
   const [purchaseForm, setPurchaseForm] = useState(null);
+  const [inlineTranscripts, setInlineTranscripts] = useState({});
+  const [inlineLoading, setInlineLoading] = useState(false);
 
   useEffect(() => {
     getServerConfig()
@@ -179,6 +180,33 @@ export default function FacebookReviewScreen() {
   useEffect(() => {
     setCursor(0);
   }, [filter]);
+
+  // Swipe cards show the conversation inline, so fetch the transcript for the
+  // card that is on screen (once per thread).
+  const inlineThread = !listOnly && mode === 'swipe' && swipeCard ? swipeCard.thread : null;
+  useEffect(() => {
+    if (!inlineThread) return undefined;
+    let cancelled = false;
+    setInlineLoading(true);
+    getFacebookTranscript(inlineThread)
+      .then((data) => {
+        if (cancelled) return;
+        setInlineTranscripts((current) => ({
+          ...current,
+          [inlineThread]: data?.transcript || [],
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) setInlineTranscripts((current) => ({ ...current, [inlineThread]: [] }));
+      })
+      .finally(() => {
+        if (!cancelled) setInlineLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inlineThread]);
 
   const counts = useMemo(() => {
     const pending = candidates.filter((c) => !c.decision);
@@ -238,6 +266,69 @@ export default function FacebookReviewScreen() {
     };
     decide(candidate, last.previous || 'clear', { record: false });
   };
+
+  const renderMessages = (messages, thread, compact = false) => (
+    <>
+      {[...(messages || [])].reverse().map((message, index) => {
+        const mine = String(message.s || '').toLowerCase().startsWith('samuel');
+        return (
+          <View
+            key={`${message.w}-${index}`}
+            style={[styles.messageRow, mine && styles.messageRowMine]}
+          >
+            <View
+              style={[
+                styles.bubble,
+                mine ? styles.bubbleMine : styles.bubbleTheirs,
+                compact && styles.bubbleCompact,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.messageMeta,
+                  mine && styles.messageMetaMine,
+                  compact && styles.messageTextCompact,
+                ]}
+              >
+                {message.s} · {message.w}
+              </Text>
+              <Text
+                style={[
+                  styles.messageText,
+                  mine && styles.messageTextMine,
+                  compact && styles.messageTextCompact,
+                ]}
+              >
+                {message.t}
+              </Text>
+              {(message.img || []).map((image, imageIndex) => {
+                const kind = typeof image === 'string' ? 'photo' : image.k || 'photo';
+                const file = typeof image === 'string' ? image : image.f;
+                const uri =
+                  kind === 'remote'
+                    ? file
+                    : `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
+                        thread || ''
+                      )}/${encodeURIComponent(file)}`;
+                return (
+                  <Image
+                    key={`${file}-${imageIndex}`}
+                    style={
+                      kind === 'sticker'
+                        ? [styles.messageSticker, compact && styles.messageStickerCompact]
+                        : [styles.messageImage, compact && styles.messageImageCompact]
+                    }
+                    resizeMode="contain"
+                    source={{ uri }}
+                  />
+                );
+              })}
+            </View>
+          </View>
+        );
+      })}
+    </>
+  );
 
   const openTranscript = async (candidate) => {
     setTranscript({ ...candidate, messages: [] });
@@ -490,16 +581,13 @@ export default function FacebookReviewScreen() {
                     ) : (
                       <View style={[styles.swipeImage, styles.cardThumbEmpty]} />
                     )}
-                    <Text style={styles.swipeTitle} numberOfLines={3}>
+                    <Text style={styles.swipeTitle} numberOfLines={2}>
                       {candidate.item || 'Untitled listing'}
                     </Text>
                     <Text style={styles.why}>
                       {candidate.counterparty} · {candidate.date} · {candidate.confidence} ·{' '}
                       {candidate.messages || 0} msgs
                       {candidate.asking ? ` · asked $${candidate.asking}` : ''}
-                    </Text>
-                    <Text style={styles.snippetText} numberOfLines={3}>
-                      {candidate.snippet || ''}
                     </Text>
                     <View style={styles.priceRow}>
                       <Text style={styles.priceLabel}>Price</Text>
@@ -514,10 +602,26 @@ export default function FacebookReviewScreen() {
                         placeholderTextColor={colors.muted}
                       />
                     </View>
-                    <Button
-                      title="Open conversation"
-                      onPress={() => openTranscript(candidate)}
-                    />
+                    <View style={styles.inlineThread}>
+                      <ScrollView
+                        nestedScrollEnabled
+                        style={styles.inlineScroll}
+                        contentContainerStyle={styles.inlineContent}
+                      >
+                        {(inlineTranscripts[candidate.thread] || []).length === 0 &&
+                        inlineLoading ? (
+                          <ActivityIndicator color={colors.primary} />
+                        ) : (inlineTranscripts[candidate.thread] || []).length === 0 ? (
+                          <Text style={styles.empty}>No messages in this thread.</Text>
+                        ) : (
+                          renderMessages(
+                            (inlineTranscripts[candidate.thread] || []).slice(-40),
+                            candidate.thread,
+                            true
+                          )
+                        )}
+                      </ScrollView>
+                    </View>
                   </View>
                 )}
               />
@@ -652,43 +756,7 @@ export default function FacebookReviewScreen() {
                   transcriptRef.current?.scrollToEnd({ animated: false })
                 }
               >
-                {[...(transcript?.messages || [])].reverse().map((message, index) => {
-                  const mine = String(message.s || '').toLowerCase().startsWith('samuel');
-                  return (
-                    <View
-                      key={`${message.w}-${index}`}
-                      style={[styles.messageRow, mine && styles.messageRowMine]}
-                    >
-                      <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-                        <Text style={[styles.messageMeta, mine && styles.messageMetaMine]}>
-                          {message.s} · {message.w}
-                        </Text>
-                        <Text style={[styles.messageText, mine && styles.messageTextMine]}>
-                          {message.t}
-                        </Text>
-                        {(message.img || []).map((image, imageIndex) => {
-                          const kind =
-                            typeof image === 'string' ? 'photo' : image.k || 'photo';
-                          const file = typeof image === 'string' ? image : image.f;
-                          const uri =
-                            kind === 'remote'
-                              ? file
-                              : `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
-                                  transcript?.thread || ''
-                                )}/${encodeURIComponent(file)}`;
-                          return (
-                            <Image
-                              key={`${file}-${imageIndex}`}
-                              style={kind === 'sticker' ? styles.messageSticker : styles.messageImage}
-                              resizeMode="contain"
-                              source={{ uri }}
-                            />
-                          );
-                        })}
-                      </View>
-                    </View>
-                  );
-                })}
+                {renderMessages(transcript?.messages || [], transcript?.thread)}
               </ScrollView>
             )}
 
@@ -756,13 +824,17 @@ const createStyles = (colors) =>
     modeTextActive: { color: '#fff' },
     swipeWrap: { flex: 1, padding: 16 },
     swipeCard: {
+      flex: 1,
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: 16,
       padding: 14,
     },
-    swipeImage: { width: '100%', height: 200, borderRadius: 12, marginBottom: 10, backgroundColor: '#00000011' },
+    inlineThread: { flex: 1, marginTop: 6 },
+    inlineScroll: { flex: 1 },
+    inlineContent: { paddingBottom: 6 },
+    swipeImage: { width: '100%', height: 130, borderRadius: 12, marginBottom: 8, backgroundColor: '#00000011' },
     swipeTitle: { color: colors.text, fontWeight: '800', fontSize: 20, marginBottom: 6 },
     snippetText: { color: colors.muted, fontSize: 13, marginBottom: 10 },
     swipeActions: { flexDirection: 'row', gap: 12, marginTop: 16 },
@@ -891,6 +963,10 @@ const createStyles = (colors) =>
       backgroundColor: '#00000022',
     },
     messageSticker: { width: 110, height: 110, marginTop: 8 },
+    bubbleCompact: { padding: 8, maxWidth: '90%' },
+    messageTextCompact: { fontSize: 13, lineHeight: 18 },
+    messageImageCompact: { width: 130, height: 130 },
+    messageStickerCompact: { width: 80, height: 80 },
     purchaseModal: {
       backgroundColor: colors.card,
       borderRadius: 14,
