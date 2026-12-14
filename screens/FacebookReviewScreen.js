@@ -617,17 +617,25 @@ export default function FacebookReviewScreen() {
                         <Text style={[styles.messageText, mine && styles.messageTextMine]}>
                           {message.t}
                         </Text>
-                        {(message.img || []).map((file) => (
-                          <Image
-                            key={file}
-                            style={styles.messageImage}
-                            source={{
-                              uri: `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
-                                transcript?.thread || ''
-                              )}/${encodeURIComponent(file)}`,
-                            }}
-                          />
-                        ))}
+                        {(message.img || []).map((image, imageIndex) => {
+                          const kind =
+                            typeof image === 'string' ? 'photo' : image.k || 'photo';
+                          const file = typeof image === 'string' ? image : image.f;
+                          const uri =
+                            kind === 'remote'
+                              ? file
+                              : `${baseUrl}/api/inventory/facebook/photo/${encodeURIComponent(
+                                  transcript?.thread || ''
+                                )}/${encodeURIComponent(file)}`;
+                          return (
+                            <Image
+                              key={`${file}-${imageIndex}`}
+                              style={kind === 'sticker' ? styles.messageSticker : styles.messageImage}
+                              resizeMode="contain"
+                              source={{ uri }}
+                            />
+                          );
+                        })}
                       </View>
                     </View>
                   );
@@ -796,7 +804,14 @@ const createStyles = (colors) =>
     messageMetaMine: { color: 'rgba(255,255,255,0.85)', textAlign: 'right' },
     messageText: { color: colors.text, fontSize: 16, lineHeight: 22 },
     messageTextMine: { color: '#ffffff' },
-    messageImage: { width: 200, height: 150, borderRadius: 10, marginTop: 8, backgroundColor: '#00000022' },
+    messageImage: {
+      width: 200,
+      height: 200,
+      borderRadius: 10,
+      marginTop: 8,
+      backgroundColor: '#00000022',
+    },
+    messageSticker: { width: 110, height: 110, marginTop: 8 },
     purchaseModal: {
       backgroundColor: colors.card,
       borderRadius: 14,

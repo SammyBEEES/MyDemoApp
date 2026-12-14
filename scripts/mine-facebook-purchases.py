@@ -53,6 +53,21 @@ PICKUP_WORDS = re.compile(
 IMG_MARK = "@@IMG@@"
 
 
+def image_entry(src):
+    """Describe an <img> reference: photos, stickers, GIFs and remote URLs."""
+    src = src.strip()
+    if src.startswith("http"):
+        return {"f": src, "k": "remote"}
+    name = os.path.basename(src)
+    if "/stickers_used/" in src:
+        kind = "sticker"
+    elif "/gifs/" in src:
+        kind = "gif"
+    else:
+        kind = "photo"
+    return {"f": name, "k": kind}
+
+
 def visible_lines(path):
     doc = open(path, encoding="utf8", errors="ignore").read()
     start = doc.find("<body")
@@ -89,7 +104,7 @@ def parse_thread(path):
                 # The lines before the first timestamp are the export header
                 # (thread title, generation date, group photo) - not messages.
                 header_images = [
-                    os.path.basename(part.replace(IMG_MARK, "").strip())
+                    image_entry(part.replace(IMG_MARK, ""))
                     for part in pending
                     if part.startswith(IMG_MARK)
                 ]
@@ -99,7 +114,7 @@ def parse_thread(path):
             if pending:
                 sender = pending[0]
                 images = [
-                    os.path.basename(part.replace(IMG_MARK, "").strip())
+                    image_entry(part.replace(IMG_MARK, ""))
                     for part in pending[1:]
                     if part.startswith(IMG_MARK)
                 ]
@@ -255,11 +270,11 @@ def parse_thread(path):
 
     # Card thumbnail: the thread/listing image if there is one, else the first
     # photo anyone sent.
-    photo = header_images[0] if header_images else ""
+    photo = header_images[0]["f"] if header_images else ""
     if not photo:
         for message in messages:
             if message.get("img"):
-                photo = message["img"][0]
+                photo = message["img"][0]["f"]
                 break
 
     # Compact transcript so the review page can show the conversation.
