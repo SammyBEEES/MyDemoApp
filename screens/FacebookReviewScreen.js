@@ -168,6 +168,9 @@ export default function FacebookReviewScreen() {
 
   // Swipe walks every row the filter shows, including already-decided ones,
   // so Shortlist and Reviewed work the same way as Strong.
+  // Shortlist and Reviewed are for working through decisions, not triaging,
+  // so they stay in list form no matter which mode was last used.
+  const listOnly = filter === 'shortlist' || filter === 'reviewed';
   const swipeCard = visible.length ? visible[cursor % visible.length] : null;
   const swipeIndex = visible.length ? (cursor % visible.length) + 1 : 0;
 
@@ -387,6 +390,7 @@ export default function FacebookReviewScreen() {
         <Text style={styles.status}>
           {counts.pending} to review · {counts.kept} shortlisted · {counts.imported} imported
         </Text>
+        {listOnly ? null : (
         <View style={styles.modeRow}>
           {['list', 'swipe'].map((option) => (
             <TouchableOpacity
@@ -400,6 +404,7 @@ export default function FacebookReviewScreen() {
             </TouchableOpacity>
           ))}
         </View>
+        )}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
           {FILTERS.map((option) => (
             <TouchableOpacity
@@ -417,7 +422,7 @@ export default function FacebookReviewScreen() {
 
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
-      ) : mode === 'swipe' ? (
+      ) : mode === 'swipe' && !listOnly ? (
         <View style={styles.swipeWrap}>
           {!swipeCard ? (
             <Text style={styles.empty}>Nothing left in this filter.</Text>
