@@ -391,7 +391,10 @@ export default function FacebookReviewScreen() {
             <TouchableOpacity
               key={option.key}
               style={[styles.chip, filter === option.key && styles.chipActive]}
-              onPress={() => setFilter(option.key)}
+              onPress={() => {
+                setFilter(option.key);
+                if (option.key === 'shortlist' || option.key === 'reviewed') setMode('list');
+              }}
             >
               <Text style={[styles.chipText, filter === option.key && styles.chipTextActive]}>
                 {option.label}
@@ -406,7 +409,16 @@ export default function FacebookReviewScreen() {
       ) : mode === 'swipe' ? (
         <View style={styles.swipeWrap}>
           {swipePool.length === 0 ? (
-            <Text style={styles.empty}>Nothing left in this filter.</Text>
+            <View style={styles.emptyWrap}>
+              <Text style={styles.empty}>
+                {visible.length > 0
+                  ? 'These are already reviewed — use List to work through them.'
+                  : 'Nothing left in this filter.'}
+              </Text>
+              {visible.length > 0 ? (
+                <Button title="Switch to List" onPress={() => setMode('list')} />
+              ) : null}
+            </View>
           ) : (
             <>
               <SwipeCard
@@ -706,7 +718,8 @@ const createStyles = (colors) =>
     skipText: { color: '#b00020', fontWeight: '700' },
     undo: { borderWidth: 1, borderColor: colors.border },
     undoText: { color: colors.text, fontWeight: '700' },
-    empty: { color: colors.muted, textAlign: 'center', marginTop: 30 },
+    empty: { color: colors.muted, textAlign: 'center', marginTop: 30, marginBottom: 16 },
+    emptyWrap: { alignItems: 'center' },
     bottomBar: {
       paddingHorizontal: 16,
       paddingTop: 10,
