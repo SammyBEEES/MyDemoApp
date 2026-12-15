@@ -43,6 +43,7 @@ const FILTERS = [
     label: 'Shortlist',
     match: (c) => c.decision === 'keep' && !c.imported,
   },
+  { key: 'completed', label: 'Completed', match: (c) => Boolean(c.imported) },
   { key: 'reviewed', label: 'Reviewed', match: (c) => Boolean(c.decision) },
 ];
 
@@ -163,7 +164,8 @@ export default function FacebookReviewScreen() {
 
   const visible = useMemo(() => {
     const entry = FILTERS.find((option) => option.key === filter) || FILTERS[0];
-    const includeDecided = filter === 'reviewed' || filter === 'shortlist';
+    const includeDecided =
+      filter === 'reviewed' || filter === 'shortlist' || filter === 'completed';
     return candidates
       .filter((candidate) => (includeDecided ? Boolean(candidate.decision) : !candidate.decision))
       .filter(entry.match)
@@ -180,7 +182,8 @@ export default function FacebookReviewScreen() {
   // so Shortlist and Reviewed work the same way as Strong.
   // Shortlist and Reviewed are for working through decisions, not triaging,
   // so they stay in list form no matter which mode was last used.
-  const listOnly = filter === 'shortlist' || filter === 'reviewed';
+  const listOnly =
+    filter === 'shortlist' || filter === 'completed' || filter === 'reviewed';
   const swipeCard = visible.length ? visible[cursor % visible.length] : null;
   const swipeIndex = visible.length ? (cursor % visible.length) + 1 : 0;
 
@@ -389,12 +392,12 @@ export default function FacebookReviewScreen() {
     }
   };
 
-  const archiveThread = async (candidate) => {
+  const archiveThread = async (candidate, completed = true) => {
     try {
-      await archiveFacebookThread(candidate.thread, true);
+      await archiveFacebookThread(candidate.thread, completed);
       setCandidates((current) =>
         current.map((entry) =>
-          entry.thread === candidate.thread ? { ...entry, imported: true } : entry
+          entry.thread === candidate.thread ? { ...entry, imported: completed } : entry
         )
       );
     } catch (error) {
@@ -466,7 +469,14 @@ export default function FacebookReviewScreen() {
         </View>
 
         <View style={styles.actions}>
-          {filter === 'shortlist' ? (
+          {filter === 'completed' ? (
+            <TouchableOpacity
+              style={[styles.action, styles.undo]}
+              onPress={() => archiveThread(item, false)}
+            >
+              <Text style={styles.undoText}>Reopen</Text>
+            </TouchableOpacity>
+          ) : filter === 'shortlist' ? (
             <>
               <TouchableOpacity
                 style={[styles.action, styles.keep]}
@@ -513,7 +523,7 @@ export default function FacebookReviewScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.status}>
-          {counts.pending} to review · {counts.kept} shortlisted · {counts.imported} imported
+          {counts.pending} to review · {counts.kept} shortlisted · {counts.imported} completed
         </Text>
         {listOnly ? null : (
         <View style={styles.modeRow}>
@@ -539,6 +549,11 @@ export default function FacebookReviewScreen() {
             >
               <Text style={[styles.chipText, filter === option.key && styles.chipTextActive]}>
                 {option.label}
+                {option.key === 'shortlist'
+                  ? ` (${counts.kept})`
+                  : option.key === 'completed'
+                    ? ` (${counts.imported})`
+                    : ''}
               </Text>
             </TouchableOpacity>
           ))}
