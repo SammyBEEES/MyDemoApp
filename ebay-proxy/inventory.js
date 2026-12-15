@@ -56,6 +56,7 @@ db.exec(`
     supplier TEXT,
     notes TEXT,
     photoUris TEXT,
+    facebookThread TEXT,
     createdAt INTEGER,
     updatedAt INTEGER
   );
@@ -125,6 +126,7 @@ ensureColumn('items', 'specifics', 'TEXT');
 ensureColumn('items', 'originalName', 'TEXT');
 ensureColumn('purchases', 'pickupAddress', 'TEXT');
 ensureColumn('purchases', 'startAddress', 'TEXT');
+ensureColumn('purchases', 'facebookThread', 'TEXT');
 ensureColumn('items', 'facebookListed', 'INTEGER DEFAULT 0');
 ensureColumn('items', 'facebookListedAt', 'INTEGER');
 ensureColumn('items', 'listedPrice', 'REAL');
@@ -175,6 +177,57 @@ console.log(`[inventory] API key:  ${INVENTORY_KEY}`);
 
 const now = () => Date.now();
 
+// Purchases created from Facebook threads before the thread link existed get
+// matched back to their conversation (and header photo) by supplier name,
+// but only when the supplier matches exactly one thread.
+const backfillFacebookPurchaseLinks = () => {
+  try {
+    const rows = db
+      .prepare(
+        "SELECT id, supplier FROM purchases WHERE facebookThread IS NULL AND COALESCE(supplier, '') != ''"
+      )
+      .all();
+    if (rows.length === 0) return;
+    const candidatesPath = path.join(DATA_DIR, 'facebook-candidates.json');
+    if (!fs.existsSync(candidatesPath)) return;
+    const candidates = JSON.parse(fs.readFileSync(candidatesPath, 'utf8'));
+    const bySupplier = new Map();
+    for (const candidate of candidates) {
+      const key = String(candidate.counterparty || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!bySupplier.has(key)) bySupplier.set(key, []);
+      bySupplier.get(key).push(candidate);
+    }
+    const update = db.prepare(
+      `UPDATE purchases
+       SET facebookThread = ?,
+           photoUris = CASE
+             WHEN photoUris IS NULL OR photoUris = '' OR photoUris = '[]' THEN ?
+             ELSE photoUris
+           END,
+           updatedAt = ?
+       WHERE id = ?`
+    );
+    for (const row of rows) {
+      const matches = bySupplier.get(String(row.supplier || '').trim().toLowerCase()) || [];
+      if (matches.length !== 1) continue;
+      const candidate = matches[0];
+      const photos = candidate.photo
+        ? serializePhotos([
+            `/api/inventory/facebook/photo/${encodeURIComponent(
+              candidate.thread
+            )}/${encodeURIComponent(candidate.photo)}`,
+          ])
+        : null;
+      update.run(candidate.thread, photos, now(), row.id);
+    }
+  } catch (error) {
+    console.error('[inventory] Facebook purchase backfill failed:', error.message);
+  }
+};
+
+
+
 // Per-unit cost of an item, derived from the purchase it came from: the lot's
 // total cost spread across every unit bought in that lot. Items without a
 // purchase (or a lot with no units) have no cost basis.
@@ -213,7 +266,10 @@ const serializePhotos = (value) =>
   JSON.stringify(Array.isArray(value) ? value.filter(Boolean) : []);
 
 const displayUrl = (req, value) =>
-  typeof value === 'string' && value.startsWith('/uploads/') ? `${baseUrl(req)}${value}` : value;
+  typeof value === 'string' &&
+  (value.startsWith('/uploads/') || value.startsWith('/api/inventory/'))
+    ? `${baseUrl(req)}${value}`
+    : value;
 
 const storeUrl = (value) => {
   if (!value || typeof value !== 'string') return null;
@@ -295,6 +351,8 @@ const purchaseOut = (req, row) =>
         photoUris: parsePhotos(row.photoUris).map((value) => displayUrl(req, value)),
       }
     : null;
+
+backfillFacebookPurchaseLinks();
 
 const validBoxId = (value) =>
   value && db.prepare('SELECT 1 AS found FROM boxes WHERE id = ?').get(value) ? value : null;
@@ -607,11 +665,20 @@ export const createInventoryRouter = () => {
       parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.getTime() : now();
     const timestamp = now();
 
+    // The listing / thread header image becomes the purchase photo.
+    const photoUris = entry.photo
+      ? [
+          `/api/inventory/facebook/photo/${encodeURIComponent(entry.thread)}/${encodeURIComponent(
+            entry.photo
+          )}`,
+        ]
+      : [];
+
     db.prepare(
       `INSERT INTO purchases
        (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
-        pickupAddress, startAddress, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        pickupAddress, startAddress, facebookThread, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       crypto.randomUUID(),
       String(body.name || entry.item || 'Facebook purchase'),
@@ -621,9 +688,10 @@ export const createInventoryRouter = () => {
       purchaseDate,
       entry.counterparty || null,
       entry.snippet || null,
-      null,
+      serializePhotos(photoUris),
       body.address || entry.address || null,
       null,
+      entry.thread,
       timestamp,
       timestamp
     );
@@ -1522,8 +1590,8 @@ export const createInventoryRouter = () => {
     db.prepare(
       `INSERT OR IGNORE INTO purchases
        (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
-        pickupAddress, startAddress, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        pickupAddress, startAddress, facebookThread, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       body.name || '',
@@ -1536,6 +1604,7 @@ export const createInventoryRouter = () => {
       serializePhotos(photos),
       body.pickupAddress || null,
       body.startAddress || null,
+      body.facebookThread || null,
       timestamp,
       timestamp
     );
@@ -1554,6 +1623,7 @@ export const createInventoryRouter = () => {
     'photoUris',
     'pickupAddress',
     'startAddress',
+    'facebookThread',
   ];
 
   router.patch('/purchases/:id', (req, res) => {

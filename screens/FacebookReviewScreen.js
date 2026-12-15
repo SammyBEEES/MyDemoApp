@@ -360,6 +360,7 @@ export default function FacebookReviewScreen() {
       name: candidate.item || 'Facebook purchase',
       amount: String(prices[candidate.thread] ?? candidate.asking ?? candidate.price ?? ''),
       date: candidate.date || '',
+      quantity: '',
     });
   };
 
@@ -376,6 +377,7 @@ export default function FacebookReviewScreen() {
         name: purchaseForm.name,
         amount,
         date: purchaseForm.date,
+        quantity: purchaseForm.quantity ? Number(purchaseForm.quantity) : undefined,
         address: candidates.find((entry) => entry.thread === purchaseForm.thread)?.address,
       });
       setCandidates((current) =>
@@ -734,6 +736,15 @@ export default function FacebookReviewScreen() {
               onChangeText={(text) => setPurchaseForm((f) => ({ ...f, amount: text }))}
               keyboardType="decimal-pad"
               placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={styles.fieldLabel}>Number of items (optional)</Text>
+            <TextInput
+              style={styles.formInput}
+              value={purchaseForm?.quantity || ''}
+              onChangeText={(text) => setPurchaseForm((f) => ({ ...f, quantity: text }))}
+              keyboardType="numeric"
+              placeholder="e.g. 10"
               placeholderTextColor={colors.muted}
             />
             <Text style={styles.fieldLabel}>Date</Text>

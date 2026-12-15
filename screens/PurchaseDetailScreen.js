@@ -19,6 +19,7 @@ import PhotoPicker from '../components/PhotoPicker';
 import { uploadPhotoList, deletePhotoList } from '../services/imageStorage';
 import { useTheme } from '../theme/ThemeProvider';
 import DateField from '../components/DateField';
+import FacebookThreadModal from '../components/FacebookThreadModal';
 
 const purchaseLabel = (purchase) =>
   purchase?.name?.trim() ||
@@ -170,6 +171,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
   const [editNotes, setEditNotes] = useState('');
   const [editPhotos, setEditPhotos] = useState([]);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [threadVisible, setThreadVisible] = useState(false);
 
   const load = useCallback(async () => {
     if (!purchaseId) return;
@@ -548,6 +550,15 @@ export default function PurchaseDetailScreen({ route, navigation }) {
         />
         <Button title="Add Existing Items" onPress={openPicker} />
         <Button title="Edit Purchase" onPress={openEdit} />
+        {purchase?.facebookThread ? (
+          <TouchableOpacity
+            style={styles.threadButton}
+            activeOpacity={0.75}
+            onPress={() => setThreadVisible(true)}
+          >
+            <Text style={styles.threadButtonText}>View Facebook conversation</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       <Text style={styles.sectionTitle}>Items in this purchase</Text>
@@ -720,6 +731,13 @@ export default function PurchaseDetailScreen({ route, navigation }) {
           </ScrollView>
         </View>
       </Modal>
+
+      <FacebookThreadModal
+        visible={threadVisible}
+        thread={purchase?.facebookThread}
+        title={purchaseLabel(purchase)}
+        onClose={() => setThreadVisible(false)}
+      />
     </>
   );
 }
@@ -756,6 +774,15 @@ const createStyles = (colors) =>
     },
     rowLabel: { color: colors.muted, fontWeight: '600', marginRight: 12 },
     rowValue: { color: colors.text, flexShrink: 1, textAlign: 'right' },
+    threadButton: {
+      borderWidth: 1,
+      borderColor: colors.primary,
+      borderRadius: 8,
+      paddingVertical: 10,
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    threadButtonText: { color: colors.primary, fontWeight: '700', fontSize: 15 },
     notesBlock: { paddingVertical: 10 },
     notesText: { color: colors.text, marginTop: 4 },
     addButtons: { gap: 8, marginBottom: 16 },
