@@ -225,15 +225,101 @@ app.get('/api/ebay/item/:itemId', async (req, res) => {
   }
 });
 
-app.get('/api/ebay/orders', async (req, res) => {
-  try {
-    if (!TOKEN) {
-      return res.status(400).json({ error: 'Missing EBAY_AUTH_TOKEN' });
+// Sell Fulfillment REST Order API (replaces the deprecated GetOrders call).
+// Only paid, completed orders are returned, matching what the old GetOrders
+// request asked for (OrderStatus = Completed).
+const fetchOrdersWithRest = async () => {
+  const token = await getAccessToken();
+  const orders = [];
+  const requestTime = Date.now();
+  const to = new Date(requestTime - 2 * 60 * 1000).toISOString();
+  const from = new Date(requestTime - 89 * 24 * 60 * 60 * 1000).toISOString();
+  const filter = `creationdate:[${from}..${to}]`;
+  const limit = 100;
+  const marketplaceId =
+    { 0: 'EBAY_US', 2: 'EBAY_CA', 3: 'EBAY_GB', 77: 'EBAY_DE', 15: 'EBAY_AU' }[
+      String(SITE_ID)
+    ] || 'EBAY_US';
+
+  let offset = 0;
+  for (let page = 0; page < 20; page += 1) {
+    const resp = await axios.get(`${fulfillmentBase()}/order`, {
+      params: { filter, limit, offset },
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-EBAY-C-MARKETPLACE-ID': marketplaceId,
+        Accept: 'application/json',
+      },
+    });
+    const pageOrders = Array.isArray(resp.data?.orders) ? resp.data.orders : [];
+    for (const order of pageOrders) {
+      if (order.cancelStatus?.cancelState === 'CANCELED') continue;
+      const paymentStatus = order.orderPaymentStatus;
+      if (
+        paymentStatus &&
+        paymentStatus !== 'PAID' &&
+        paymentStatus !== 'PARTIALLY_REFUNDED'
+      ) {
+        continue;
+      }
+      const fulfillmentStatus = order.orderFulfillmentStatus;
+      if (fulfillmentStatus && fulfillmentStatus !== 'FULFILLED') continue;
+
+      const shippingCharge =
+        Number(
+          order.pricingSummary?.deliveryCost?.value ??
+            order.pricingSummary?.deliveryCost?.amount ??
+            0
+        ) || 0;
+      const orderTotal =
+        Number(
+          order.pricingSummary?.total?.value ??
+            order.pricingSummary?.total?.amount ??
+            order.total?.value ??
+            0
+        ) || 0;
+      const buyer = order.buyer?.username || null;
+      const lineItems = Array.isArray(order.lineItems) ? order.lineItems : [];
+      for (const lineItem of lineItems) {
+        const quantity = Math.max(1, Number(lineItem.quantity) || 1);
+        const costObj = lineItem.lineItemCost || lineItem.total || {};
+        const lineTotal = Number(costObj.value ?? costObj.amount);
+        const unitPrice = Number.isFinite(lineTotal) ? lineTotal / quantity : NaN;
+        orders.push({
+          orderId: order.orderId || null,
+          transactionId: lineItem.lineItemId || null,
+          itemId: lineItem.legacyItemId || lineItem.itemId || null,
+          title: lineItem.title || null,
+          sku: lineItem.sku || null,
+          quantity,
+          price: Number.isFinite(unitPrice) ? Number(unitPrice.toFixed(2)) : null,
+          currency: costObj.currency || null,
+          buyer,
+          createdDate: order.creationDate || null,
+          shippingStatus: 'Shipped',
+          picture: null,
+          shippingCharged: shippingCharge,
+          orderTotal,
+        });
+      }
     }
+    if (pageOrders.length < limit) break;
+    offset += limit;
+  }
+
+  orders.sort((a, b) => new Date(b.createdDate || 0) - new Date(a.createdDate || 0));
+  return orders;
+};
+
+// Legacy Trading API GetOrders. Kept only as a fallback while the REST
+// migration is being verified - eBay retires GetOrders on 30 Jun 2027.
+const fetchOrdersWithTrading = async () => {
+  if (!TOKEN) {
+    throw new Error('Missing EBAY_AUTH_TOKEN');
+  }
     const orders = [];
     const requestTime = Date.now();
-    // eBay's GetOrders API rejects CreateTimeFrom older than 90 days, so this
-    // is the maximum history available through this endpoint.
+    // Legacy Trading API fallback: rejects CreateTimeFrom older than 90 days.
     const createTimeTo = new Date(requestTime - 2 * 60 * 1000).toISOString();
     const createTimeFrom = new Date(requestTime - 89 * 24 * 60 * 60 * 1000).toISOString();
     let pageNumber = 1;
@@ -307,6 +393,21 @@ app.get('/api/ebay/orders', async (req, res) => {
     }
 
     orders.sort((a, b) => new Date(b.createdDate || 0) - new Date(a.createdDate || 0));
+  return orders;
+};
+
+app.get('/api/ebay/orders', async (req, res) => {
+  try {
+    let orders;
+    try {
+      orders = await fetchOrdersWithRest();
+    } catch (restError) {
+      const detail = restError.response?.data;
+      const message =
+        detail?.errors?.[0]?.message || JSON.stringify(detail) || restError.message;
+      console.warn('[ebay] Sell Fulfillment Order API failed, falling back to GetOrders:', message);
+      orders = await fetchOrdersWithTrading();
+    }
     res.json({ orders });
   } catch (e) {
     res.status(502).json({ error: e.message || 'Failed to fetch eBay orders' });
