@@ -270,6 +270,9 @@ const PURCHASE_UPDATE_FIELDS = [
   'supplier',
   'notes',
   'photoUris',
+  'shipped',
+  'shippingCost',
+  'trackingNumber',
 ];
 
 export const updatePurchase = async (id, updates) => {

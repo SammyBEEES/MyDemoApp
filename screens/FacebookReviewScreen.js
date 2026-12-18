@@ -361,6 +361,9 @@ export default function FacebookReviewScreen() {
       amount: String(prices[candidate.thread] ?? candidate.asking ?? candidate.price ?? ''),
       date: candidate.date || '',
       quantity: '',
+      shipped: false,
+      shippingCost: '',
+      trackingNumber: '',
     });
   };
 
@@ -371,6 +374,14 @@ export default function FacebookReviewScreen() {
       Alert.alert('Price needed', 'Enter what you paid.');
       return;
     }
+    const shippingCost =
+      purchaseForm.shipped && purchaseForm.shippingCost.trim()
+        ? Number(purchaseForm.shippingCost)
+        : null;
+    if (shippingCost !== null && (!Number.isFinite(shippingCost) || shippingCost < 0)) {
+      Alert.alert('Invalid shipping', 'Enter what you paid for shipping as a number.');
+      return;
+    }
     try {
       const result = await createFacebookPurchase({
         thread: purchaseForm.thread,
@@ -378,6 +389,11 @@ export default function FacebookReviewScreen() {
         amount,
         date: purchaseForm.date,
         quantity: purchaseForm.quantity ? Number(purchaseForm.quantity) : undefined,
+        shipped: purchaseForm.shipped ? 1 : 0,
+        shippingCost,
+        trackingNumber: purchaseForm.shipped
+          ? purchaseForm.trackingNumber.trim() || null
+          : null,
         address: candidates.find((entry) => entry.thread === purchaseForm.thread)?.address,
       });
       setCandidates((current) =>
@@ -747,6 +763,38 @@ export default function FacebookReviewScreen() {
               placeholder="e.g. 10"
               placeholderTextColor={colors.muted}
             />
+            <TouchableOpacity
+              style={styles.shipRow}
+              activeOpacity={0.7}
+              onPress={() => setPurchaseForm((f) => ({ ...f, shipped: !f.shipped }))}
+            >
+              <View style={[styles.checkbox, purchaseForm?.shipped && styles.checkboxOn]}>
+                {purchaseForm?.shipped ? <Text style={styles.checkMark}>✓</Text> : null}
+              </View>
+              <Text style={styles.shipLabel}>Getting shipped to me</Text>
+            </TouchableOpacity>
+            {purchaseForm?.shipped ? (
+              <>
+                <Text style={styles.fieldLabel}>Shipping paid (optional, part of the amount)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={purchaseForm?.shippingCost || ''}
+                  onChangeText={(text) => setPurchaseForm((f) => ({ ...f, shippingCost: text }))}
+                  keyboardType="numeric"
+                  placeholder="e.g. 12"
+                  placeholderTextColor={colors.muted}
+                />
+                <Text style={styles.fieldLabel}>Tracking number (optional)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={purchaseForm?.trackingNumber || ''}
+                  onChangeText={(text) => setPurchaseForm((f) => ({ ...f, trackingNumber: text }))}
+                  autoCapitalize="characters"
+                  placeholder="e.g. 9400100000000000000000"
+                  placeholderTextColor={colors.muted}
+                />
+              </>
+            ) : null}
             <Text style={styles.fieldLabel}>Date</Text>
             <DateField
               style={styles.formInput}
@@ -1011,6 +1059,19 @@ const createStyles = (colors) =>
       margin: 12,
     },
     fieldLabel: { color: colors.muted, fontSize: 12, marginBottom: 4 },
+    shipRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+    checkbox: {
+      width: 24,
+      height: 24,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkboxOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+    checkMark: { color: colors.primaryText, fontWeight: '800', fontSize: 14 },
+    shipLabel: { color: colors.text, fontWeight: '700', fontSize: 15 },
     formInput: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,

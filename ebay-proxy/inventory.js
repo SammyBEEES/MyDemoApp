@@ -57,6 +57,9 @@ db.exec(`
     notes TEXT,
     photoUris TEXT,
     facebookThread TEXT,
+    shipped INTEGER DEFAULT 0,
+    shippingCost REAL,
+    trackingNumber TEXT,
     createdAt INTEGER,
     updatedAt INTEGER
   );
@@ -127,6 +130,9 @@ ensureColumn('items', 'originalName', 'TEXT');
 ensureColumn('purchases', 'pickupAddress', 'TEXT');
 ensureColumn('purchases', 'startAddress', 'TEXT');
 ensureColumn('purchases', 'facebookThread', 'TEXT');
+ensureColumn('purchases', 'shipped', 'INTEGER DEFAULT 0');
+ensureColumn('purchases', 'shippingCost', 'REAL');
+ensureColumn('purchases', 'trackingNumber', 'TEXT');
 ensureColumn('items', 'facebookListed', 'INTEGER DEFAULT 0');
 ensureColumn('items', 'facebookListedAt', 'INTEGER');
 ensureColumn('items', 'listedPrice', 'REAL');
@@ -348,6 +354,9 @@ const purchaseOut = (req, row) =>
         cost: Number(row.cost) || 0,
         quantity: row.quantity ?? null,
         distanceDriven: row.distanceDriven ?? null,
+        shipped: Boolean(row.shipped),
+        shippingCost: row.shippingCost ?? null,
+        trackingNumber: row.trackingNumber ?? null,
         photoUris: parsePhotos(row.photoUris).map((value) => displayUrl(req, value)),
       }
     : null;
@@ -418,7 +427,9 @@ export const createInventoryRouter = () => {
     const rows = db
       .prepare(
         `SELECT id, name, distanceDriven, purchaseDate, pickupAddress, startAddress
-         FROM purchases ORDER BY purchaseDate DESC`
+         FROM purchases
+         WHERE COALESCE(shipped, 0) = 0
+         ORDER BY purchaseDate DESC`
       )
       .all();
 
@@ -674,11 +685,18 @@ export const createInventoryRouter = () => {
         ]
       : [];
 
+    const shipped = body.shipped ? 1 : 0;
+    const shippingCost =
+      shipped && Number.isFinite(Number(body.shippingCost)) && body.shippingCost !== undefined && body.shippingCost !== null && String(body.shippingCost).trim() !== ''
+        ? Number(body.shippingCost)
+        : null;
+
     db.prepare(
       `INSERT INTO purchases
        (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
-        pickupAddress, startAddress, facebookThread, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        pickupAddress, startAddress, facebookThread, shipped, shippingCost, trackingNumber,
+        createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       crypto.randomUUID(),
       String(body.name || entry.item || 'Facebook purchase'),
@@ -692,6 +710,9 @@ export const createInventoryRouter = () => {
       body.address || entry.address || null,
       null,
       entry.thread,
+      shipped,
+      shippingCost,
+      shipped && body.trackingNumber ? String(body.trackingNumber).trim() : null,
       timestamp,
       timestamp
     );
@@ -1590,8 +1611,9 @@ export const createInventoryRouter = () => {
     db.prepare(
       `INSERT OR IGNORE INTO purchases
        (id, name, cost, quantity, distanceDriven, purchaseDate, supplier, notes, photoUris,
-        pickupAddress, startAddress, facebookThread, createdAt, updatedAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        pickupAddress, startAddress, facebookThread, shipped, shippingCost, trackingNumber,
+        createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       body.name || '',
@@ -1605,6 +1627,9 @@ export const createInventoryRouter = () => {
       body.pickupAddress || null,
       body.startAddress || null,
       body.facebookThread || null,
+      body.shipped ? 1 : 0,
+      body.shippingCost ?? null,
+      body.trackingNumber || null,
       timestamp,
       timestamp
     );
@@ -1624,6 +1649,9 @@ export const createInventoryRouter = () => {
     'pickupAddress',
     'startAddress',
     'facebookThread',
+    'shipped',
+    'shippingCost',
+    'trackingNumber',
   ];
 
   router.patch('/purchases/:id', (req, res) => {

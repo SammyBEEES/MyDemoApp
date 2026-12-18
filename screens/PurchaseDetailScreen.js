@@ -166,6 +166,9 @@ export default function PurchaseDetailScreen({ route, navigation }) {
   const [editCost, setEditCost] = useState('');
   const [editQuantity, setEditQuantity] = useState('');
   const [editDistance, setEditDistance] = useState('');
+  const [editShipped, setEditShipped] = useState(false);
+  const [editShipping, setEditShipping] = useState('');
+  const [editTracking, setEditTracking] = useState('');
   const [editDate, setEditDate] = useState('');
   const [editSupplier, setEditSupplier] = useState('');
   const [editNotes, setEditNotes] = useState('');
@@ -232,6 +235,9 @@ export default function PurchaseDetailScreen({ route, navigation }) {
     setEditCost(purchase?.cost != null ? String(purchase.cost) : '');
     setEditQuantity(purchase?.quantity != null ? String(purchase.quantity) : '');
     setEditDistance(purchase?.distanceDriven != null ? String(purchase.distanceDriven) : '');
+    setEditShipped(Boolean(purchase?.shipped));
+    setEditShipping(purchase?.shippingCost != null ? String(purchase.shippingCost) : '');
+    setEditTracking(purchase?.trackingNumber || '');
     setEditDate(formatDateInput(purchase?.purchaseDate) || todayDateInput());
     setEditSupplier(purchase?.supplier || '');
     setEditNotes(purchase?.notes || '');
@@ -253,9 +259,14 @@ export default function PurchaseDetailScreen({ route, navigation }) {
       Alert.alert('Invalid quantity', 'Enter the number of items in the lot as a whole number.');
       return;
     }
-    const parsedDistance = editDistance.trim() ? parseFloat(editDistance) : null;
+    const parsedDistance = !editShipped && editDistance.trim() ? parseFloat(editDistance) : null;
     if (parsedDistance !== null && (!Number.isFinite(parsedDistance) || parsedDistance < 0)) {
       Alert.alert('Invalid distance', 'Enter the distance driven as a number.');
+      return;
+    }
+    const parsedShipping = editShipped && editShipping.trim() ? parseFloat(editShipping) : null;
+    if (parsedShipping !== null && (!Number.isFinite(parsedShipping) || parsedShipping < 0)) {
+      Alert.alert('Invalid shipping', 'Enter what you paid for shipping as a number.');
       return;
     }
     const timestamp = parseDateInput(editDate);
@@ -274,6 +285,9 @@ export default function PurchaseDetailScreen({ route, navigation }) {
         cost: parsedCost,
         quantity: parsedLotQuantity,
         distanceDriven: parsedDistance,
+        shipped: editShipped ? 1 : 0,
+        shippingCost: parsedShipping,
+        trackingNumber: editShipped ? editTracking.trim() || null : null,
         purchaseDate: timestamp,
         supplier: editSupplier.trim() || null,
         notes: editNotes.trim() || null,
@@ -520,10 +534,34 @@ export default function PurchaseDetailScreen({ route, navigation }) {
       <View style={styles.card}>
         <DetailRow label="Date purchased" value={formatDate(purchase?.purchaseDate)} styles={styles} />
         <DetailRow
-          label="Distance driven"
-          value={purchase?.distanceDriven ? `${purchase.distanceDriven} mi` : '-'}
+          label="How you got it"
+          value={purchase?.shipped ? 'Shipped' : 'Picked up'}
           styles={styles}
         />
+        {purchase?.shipped ? (
+          <>
+            {purchase?.shippingCost != null ? (
+              <DetailRow
+                label="Shipping paid"
+                value={formatCurrency(purchase.shippingCost)}
+                styles={styles}
+              />
+            ) : null}
+            {purchase?.trackingNumber ? (
+              <DetailRow
+                label="Tracking"
+                value={purchase.trackingNumber}
+                styles={styles}
+              />
+            ) : null}
+          </>
+        ) : (
+          <DetailRow
+            label="Distance driven"
+            value={purchase?.distanceDriven ? `${purchase.distanceDriven} mi` : '-'}
+            styles={styles}
+          />
+        )}
         <DetailRow label="Supplier" value={purchase?.supplier || '-'} styles={styles} />
         <DetailRow
           label="Items in lot"
@@ -667,7 +705,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
               value={editName}
               onChangeText={setEditName}
             />
-            <Text style={styles.formLabel}>Total paid</Text>
+            <Text style={styles.formLabel}>Total paid (including shipping, if any)</Text>
             <TextInput
               style={styles.input}
               placeholder="e.g. 250"
@@ -693,15 +731,63 @@ export default function PurchaseDetailScreen({ route, navigation }) {
               onChange={setEditDate}
               placeholder="Select date"
             />
-            <Text style={styles.formLabel}>Distance driven (miles, optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 45"
-              placeholderTextColor={colors.muted}
-              value={editDistance}
-              onChangeText={setEditDistance}
-              keyboardType="numeric"
-            />
+            <Text style={styles.formLabel}>How you got it</Text>
+            <View style={styles.toggleRow}>
+              {[
+                { key: false, label: 'Picked up' },
+                { key: true, label: 'Shipped' },
+              ].map((option) => (
+                <TouchableOpacity
+                  key={String(option.key)}
+                  style={[styles.toggleOption, editShipped === option.key && styles.toggleActive]}
+                  onPress={() => setEditShipped(option.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.toggleText,
+                      editShipped === option.key && styles.toggleTextActive,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {editShipped ? (
+              <>
+                <Text style={styles.formLabel}>Shipping paid (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 12"
+                  placeholderTextColor={colors.muted}
+                  value={editShipping}
+                  onChangeText={setEditShipping}
+                  keyboardType="numeric"
+                />
+                <Text style={styles.formLabel}>Tracking number (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 9400100000000000000000"
+                  placeholderTextColor={colors.muted}
+                  value={editTracking}
+                  onChangeText={setEditTracking}
+                  autoCapitalize="characters"
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.formLabel}>Distance driven (miles, optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 45"
+                  placeholderTextColor={colors.muted}
+                  value={editDistance}
+                  onChangeText={setEditDistance}
+                  keyboardType="numeric"
+                />
+              </>
+            )}
             <Text style={styles.formLabel}>Supplier / source (optional)</Text>
             <TextInput
               style={styles.input}
@@ -875,4 +961,16 @@ const createStyles = (colors) =>
     checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
     checkmark: { color: colors.primaryText, fontWeight: '700', fontSize: 14 },
     modalActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10 },
+    toggleRow: {
+      flexDirection: 'row',
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      overflow: 'hidden',
+      marginBottom: 10,
+    },
+    toggleOption: { flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.card },
+    toggleActive: { backgroundColor: colors.primary },
+    toggleText: { color: colors.muted, fontWeight: '700' },
+    toggleTextActive: { color: '#fff' },
   });

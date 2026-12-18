@@ -39,6 +39,9 @@ export default function PurchasesScreen({ navigation }) {
   const [endAtHome, setEndAtHome] = useState(true);
   const [oneWay, setOneWay] = useState(false);
   const [endAddress, setEndAddress] = useState('');
+  const [shipped, setShipped] = useState(false);
+  const [shippingCost, setShippingCost] = useState('');
+  const [trackingNumber, setTrackingNumber] = useState('');
 
   const addressOptions = useMemo(() => {
     const seen = new Set();
@@ -92,6 +95,9 @@ export default function PurchasesScreen({ navigation }) {
 
   const openCreate = () => {
     setPurchaseDate(todayDateInput());
+    setShipped(false);
+    setShippingCost('');
+    setTrackingNumber('');
     setModalVisible(true);
   };
 
@@ -105,6 +111,9 @@ export default function PurchasesScreen({ navigation }) {
     setSupplier('');
     setPickupAddress('');
     setCalculating(false);
+    setShipped(false);
+    setShippingCost('');
+    setTrackingNumber('');
     setNotes('');
     setPhotos([]);
   };
@@ -184,9 +193,14 @@ export default function PurchasesScreen({ navigation }) {
       Alert.alert('Invalid quantity', 'Enter the number of items in the lot as a whole number.');
       return;
     }
-    const parsedDistance = distance.trim() ? parseFloat(distance) : null;
+    const parsedDistance = !shipped && distance.trim() ? parseFloat(distance) : null;
     if (parsedDistance !== null && !Number.isFinite(parsedDistance)) {
       Alert.alert('Invalid distance', 'Enter the distance driven as a number.');
+      return;
+    }
+    const parsedShipping = shipped && shippingCost.trim() ? parseFloat(shippingCost) : null;
+    if (parsedShipping !== null && (!Number.isFinite(parsedShipping) || parsedShipping < 0)) {
+      Alert.alert('Invalid shipping', 'Enter what you paid for shipping as a number.');
       return;
     }
     const timestamp = parseDateInput(purchaseDate);
@@ -203,8 +217,11 @@ export default function PurchasesScreen({ navigation }) {
           cost: parsedCost,
           quantity: parsedLotQuantity,
           distanceDriven: parsedDistance,
-          pickupAddress: pickupAddress.trim() || null,
-          startAddress: startAddress.trim() || null,
+          pickupAddress: shipped ? null : pickupAddress.trim() || null,
+          startAddress: shipped ? null : startAddress.trim() || null,
+          shipped: shipped ? 1 : 0,
+          shippingCost: parsedShipping,
+          trackingNumber: shipped ? trackingNumber.trim() || null : null,
           purchaseDate: timestamp || undefined,
           supplier: supplier.trim() || null,
           notes: notes.trim() || null,
@@ -274,6 +291,7 @@ export default function PurchasesScreen({ navigation }) {
         <Text style={styles.name}>{purchaseLabel(item)}</Text>
         <Text style={styles.meta}>
           {formatDate(item.purchaseDate)} • {itemCountLabel(item)}
+          {item.shipped ? ' • shipped' : ''}
         </Text>
         {item.distanceDriven ? (
           <Text style={styles.meta}>{item.distanceDriven} mi driven</Text>
@@ -360,6 +378,49 @@ export default function PurchasesScreen({ navigation }) {
               onChange={setPurchaseDate}
               placeholder="Select date"
             />
+            <Text style={styles.label}>How you got it</Text>
+            <View style={styles.toggleRow}>
+              {[
+                { key: false, label: 'Picked up in person' },
+                { key: true, label: 'Shipped to me' },
+              ].map((option) => (
+                <TouchableOpacity
+                  key={String(option.key)}
+                  style={[styles.toggleOption, shipped === option.key && styles.toggleActive]}
+                  onPress={() => setShipped(option.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[styles.toggleText, shipped === option.key && styles.toggleTextActive]}
+                  >
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {shipped ? (
+              <>
+                <Text style={styles.label}>Shipping paid (optional, part of the total)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 12"
+                  placeholderTextColor={colors.muted}
+                  value={shippingCost}
+                  onChangeText={setShippingCost}
+                  keyboardType="numeric"
+                />
+                <Text style={styles.label}>Tracking number (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 9400100000000000000000"
+                  placeholderTextColor={colors.muted}
+                  value={trackingNumber}
+                  onChangeText={setTrackingNumber}
+                  autoCapitalize="characters"
+                />
+              </>
+            ) : (
+              <>
             <Text style={styles.label}>Started from</Text>
             <TextInput
               style={styles.input}
@@ -456,6 +517,8 @@ export default function PurchasesScreen({ navigation }) {
               onChangeText={setDistance}
               keyboardType="numeric"
             />
+              </>
+            )}
             <Text style={styles.label}>Supplier / source (optional)</Text>
             <TextInput
               style={styles.input}
