@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,12 +6,15 @@ import {
   ScrollView,
   Button,
   Image,
+  FlatList,
+  Modal,
+  ActivityIndicator,
   TouchableOpacity,
   StyleSheet,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { recordSale, findItemByBarcode } from '../services/inventoryRepo';
+import { recordSale, findItemByBarcode, searchItems, getAllItems } from '../services/inventoryRepo';
 import { lookupProduct } from '../services/barcodeLookup';
 import BarcodeScanner from '../components/BarcodeScanner';
 import { persistImage } from '../services/imageStorage';
@@ -44,6 +47,50 @@ export default function RecordSaleScreen({ navigation, route }) {
   const [linkedItem, setLinkedItem] = useState(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [linkedQuantity, setLinkedQuantity] = useState('1');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTerm, setPickerTerm] = useState('');
+  const [pickerItems, setPickerItems] = useState([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    let alive = true;
+    const timer = setTimeout(async () => {
+      try {
+        const query = pickerTerm.trim();
+        const data = query ? await searchItems(query) : await getAllItems();
+        if (!alive) return;
+        setPickerItems(
+          (data || []).filter(
+            (item) => item.status !== 'sold' && (Number(item.quantity) || 0) > 0
+          )
+        );
+      } catch {
+        if (alive) setPickerItems([]);
+      } finally {
+        if (alive) setPickerLoading(false);
+      }
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [pickerOpen, pickerTerm]);
+
+  const openPicker = () => {
+    setPickerTerm('');
+    setPickerItems([]);
+    setPickerLoading(true);
+    setPickerOpen(true);
+  };
+
+  const selectItem = (item) => {
+    setLinkedItem(item);
+    setName(item.name);
+    setLinkedQuantity('1');
+    setPickerOpen(false);
+  };
 
   const pickPhoto = async () => {
     try {
@@ -87,6 +134,7 @@ export default function RecordSaleScreen({ navigation, route }) {
               onPress: () => {
                 setLinkedItem(item);
                 setName(item.name);
+                setLinkedQuantity('1');
               },
             },
           ]
@@ -122,6 +170,15 @@ export default function RecordSaleScreen({ navigation, route }) {
       Alert.alert('Invalid date', 'Use YYYY-MM-DD.');
       return;
     }
+    let quantity = 1;
+    if (linkedItem) {
+      const inStock = Math.max(1, Number(linkedItem.quantity) || 1);
+      quantity = Math.max(1, parseInt(linkedQuantity, 10) || 1);
+      if (quantity > inStock) {
+        Alert.alert('Too many', `Only ${inStock} in stock.`);
+        return;
+      }
+    }
 
     setSaving(true);
     try {
@@ -130,7 +187,7 @@ export default function RecordSaleScreen({ navigation, route }) {
         photoUri = await persistImage(photo, 'sale.jpg', 'uploads');
       }
       await recordSale({
-        ...(linkedItem ? { itemId: linkedItem.id, quantity: 1 } : {}),
+        ...(linkedItem ? { itemId: linkedItem.id, quantity } : {}),
         itemName: name.trim(),
         channel,
         salePrice: amount,
@@ -153,7 +210,8 @@ export default function RecordSaleScreen({ navigation, route }) {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.hint}>
-        For sales not tied to an inventory item. You can link it to an item later.
+        Pick an item from inventory so it comes out of stock, or record a sale not tied to
+        anything you've catalogued.
       </Text>
 
       <Text style={styles.label}>Item sold</Text>
@@ -168,9 +226,31 @@ export default function RecordSaleScreen({ navigation, route }) {
         <Button title="Scan" onPress={() => setScannerOpen(true)} />
       </View>
       {barcode ? <Text style={styles.hint}>Barcode {barcode}</Text> : null}
+      {!linkedItem ? (
+        <View style={styles.pickButtonRow}>
+          <Button title="Pick from inventory" onPress={openPicker} />
+        </View>
+      ) : null}
       {linkedItem ? (
-        <View style={styles.linkedRow}>
+        <View style={styles.linkedBox}>
           <Text style={styles.linkedText}>Connected to: {linkedItem.name}</Text>
+          <Text style={styles.linkedSub}>
+            In stock: {linkedItem.quantity}
+            {linkedItem.category ? ` · ${linkedItem.category}` : ''}
+          </Text>
+          {(Number(linkedItem.quantity) || 1) > 1 ? (
+            <>
+              <Text style={styles.label}>Quantity sold</Text>
+              <TextInput
+                style={styles.input}
+                value={linkedQuantity}
+                onChangeText={setLinkedQuantity}
+                keyboardType="numeric"
+                placeholder="1"
+                placeholderTextColor={colors.muted}
+              />
+            </>
+          ) : null}
           <Button title="Remove link" color="#b00020" onPress={() => setLinkedItem(null)} />
         </View>
       ) : null}
@@ -258,6 +338,69 @@ export default function RecordSaleScreen({ navigation, route }) {
           disabled={saving}
         />
       </View>
+      <Modal
+        visible={pickerOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPickerOpen(false)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.modal}>
+            <Text style={styles.modalTitle}>Pick from inventory</Text>
+            <TextInput
+              style={styles.input}
+              value={pickerTerm}
+              onChangeText={(text) => {
+                setPickerTerm(text);
+                setPickerLoading(true);
+              }}
+              placeholder="Search name, category, barcode..."
+              placeholderTextColor={colors.muted}
+              autoFocus
+              autoCorrect={false}
+            />
+            {pickerLoading ? (
+              <ActivityIndicator style={styles.pickerLoader} color={colors.primary} />
+            ) : (
+              <FlatList
+                data={pickerItems}
+                keyExtractor={(item) => item.id}
+                keyboardShouldPersistTaps="handled"
+                style={styles.pickList}
+                ListEmptyComponent={
+                  <Text style={styles.empty}>No in-stock items match.</Text>
+                }
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.pickRow}
+                    activeOpacity={0.75}
+                    onPress={() => selectItem(item)}
+                  >
+                    {item.imageUri ? (
+                      <Image source={{ uri: item.imageUri }} style={styles.pickThumb} />
+                    ) : (
+                      <View style={[styles.pickThumb, styles.pickThumbPlaceholder]} />
+                    )}
+                    <View style={styles.pickInfo}>
+                      <Text style={styles.pickName} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                      <Text style={styles.pickMeta} numberOfLines={1}>
+                        {[item.category, `Qty ${item.quantity}`, item.barcode]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                )}
+              />
+            )}
+            <View style={styles.modalActions}>
+              <Button title="Cancel" onPress={() => setPickerOpen(false)} />
+            </View>
+          </View>
+        </View>
+      </Modal>
       <BarcodeScanner
         visible={scannerOpen}
         onClose={() => setScannerOpen(false)}
@@ -284,11 +427,9 @@ const createStyles = (colors) =>
     row: { flexDirection: 'row', gap: 12 },
     scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
     scanInput: { flex: 1, marginBottom: 0 },
-    linkedRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 12,
+    pickButtonRow: { marginBottom: 10 },
+    linkedBox: {
+      gap: 8,
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
@@ -296,7 +437,45 @@ const createStyles = (colors) =>
       padding: 10,
       marginBottom: 10,
     },
-    linkedText: { color: colors.text, flex: 1, fontSize: 13 },
+    linkedText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    linkedSub: { color: colors.muted, fontSize: 12 },
+    modalBg: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      justifyContent: 'center',
+      padding: 16,
+    },
+    modal: {
+      backgroundColor: colors.card,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+      maxHeight: '85%',
+    },
+    modalTitle: {
+      color: colors.text,
+      fontSize: 18,
+      fontWeight: '800',
+      marginBottom: 10,
+    },
+    pickerLoader: { marginVertical: 24 },
+    pickList: { maxHeight: 380 },
+    empty: { color: colors.muted, textAlign: 'center', marginVertical: 20 },
+    pickRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 8,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    pickThumb: { width: 52, height: 52, borderRadius: 8, backgroundColor: colors.thumb },
+    pickThumbPlaceholder: { backgroundColor: colors.inputBg },
+    pickInfo: { flex: 1 },
+    pickName: { color: colors.text, fontWeight: '600' },
+    pickMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+    modalActions: { marginTop: 10, alignItems: 'flex-end' },
     half: { flex: 1 },
     channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     channel: {

@@ -5,7 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { getEbayOrders } from '../services/ebay';
 import { useTheme } from '../theme/ThemeProvider';
 
-export default function CompletedOrdersScreen() {
+export default function CompletedOrdersScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -73,6 +73,11 @@ export default function CompletedOrdersScreen() {
       <View style={styles.header}>
         <Text style={styles.subtitle}>{orders.length} order line(s)</Text>
         <Button title={loading ? 'Loading...' : 'Refresh Orders'} onPress={load} disabled={loading} />
+        <Button
+          title="Record local sale"
+          color="#2e7d32"
+          onPress={() => navigation.navigate('RecordSale')}
+        />
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {loading ? (
