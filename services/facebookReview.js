@@ -40,3 +40,16 @@ export const createFacebookPurchase = async ({
 
 export const archiveFacebookThread = async (thread, imported = true) =>
   apiRequest(`${BASE}/facebook/archive`, { method: 'POST', body: { thread, imported } });
+
+export const createFacebookSale = async ({
+  thread,
+  name,
+  amount,
+  date,
+  quantity,
+  shippingCost,
+}) =>
+  apiRequest(`${BASE}/facebook/create-sale`, {
+    method: 'POST',
+    body: { thread, name, amount, date, quantity, shippingCost },
+  });

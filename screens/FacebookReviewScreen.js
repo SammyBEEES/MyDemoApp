@@ -21,6 +21,7 @@ import {
   getFacebookTranscript,
   decideFacebookCandidate,
   createFacebookPurchase,
+  createFacebookSale,
   archiveFacebookThread,
 } from '../services/facebookReview';
 import { getServerConfig } from '../services/serverConfig';
@@ -135,6 +136,7 @@ export default function FacebookReviewScreen() {
   const transcriptRef = useRef(null);
   const [baseUrl, setBaseUrl] = useState('');
   const [purchaseForm, setPurchaseForm] = useState(null);
+  const [saleForm, setSaleForm] = useState(null);
   const [inlineTranscripts, setInlineTranscripts] = useState({});
   const [inlineLoading, setInlineLoading] = useState(false);
 
@@ -410,6 +412,53 @@ export default function FacebookReviewScreen() {
     }
   };
 
+  const openSaleForm = (candidate) => {
+    setSaleForm({
+      thread: candidate.thread,
+      name: candidate.item || 'Facebook sale',
+      amount: String(prices[candidate.thread] ?? candidate.asking ?? candidate.price ?? ''),
+      date: candidate.date || '',
+      quantity: '',
+      shippingCost: '',
+    });
+  };
+
+  const submitSale = async () => {
+    if (!saleForm) return;
+    const amount = Number(saleForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      Alert.alert('Price needed', 'Enter what you sold it for.');
+      return;
+    }
+    const shippingRaw = saleForm.shippingCost.trim();
+    const shippingCost = shippingRaw ? Number(shippingRaw) : null;
+    if (shippingCost !== null && (!Number.isFinite(shippingCost) || shippingCost < 0)) {
+      Alert.alert('Invalid shipping', 'Enter what you paid to ship as a number.');
+      return;
+    }
+    try {
+      const result = await createFacebookSale({
+        thread: saleForm.thread,
+        name: saleForm.name,
+        amount,
+        date: saleForm.date,
+        quantity: saleForm.quantity ? Number(saleForm.quantity) : undefined,
+        shippingCost,
+      });
+      setCandidates((current) =>
+        current.map((entry) =>
+          entry.thread === saleForm.thread
+            ? { ...entry, created: result?.created || 1, decision: 'keep' }
+            : entry
+        )
+      );
+      setSaleForm(null);
+      Alert.alert('Sale recorded', 'Saved in Reports as a Facebook sale.');
+    } catch (error) {
+      Alert.alert('Could not record sale', error.message || 'Try again.');
+    }
+  };
+
   const archiveThread = async (candidate, completed = true) => {
     try {
       await archiveFacebookThread(candidate.thread, completed);
@@ -486,16 +535,9 @@ export default function FacebookReviewScreen() {
           />
         </View>
 
-        <View style={styles.actions}>
-          {filter === 'completed' ? (
-            <TouchableOpacity
-              style={[styles.action, styles.undo]}
-              onPress={() => archiveThread(item, false)}
-            >
-              <Text style={styles.undoText}>Reopen</Text>
-            </TouchableOpacity>
-          ) : filter === 'shortlist' ? (
-            <>
+        {filter === 'shortlist' ? (
+          <>
+            <View style={styles.actions}>
               <TouchableOpacity
                 style={[styles.action, styles.keep]}
                 onPress={() => openPurchaseForm(item)}
@@ -503,36 +545,55 @@ export default function FacebookReviewScreen() {
                 <Text style={styles.keepText}>Create purchase</Text>
               </TouchableOpacity>
               <TouchableOpacity
+                style={[styles.action, styles.saleButton]}
+                onPress={() => openSaleForm(item)}
+              >
+                <Text style={styles.keepText}>Create sale</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.actions, styles.secondaryActions]}>
+              <TouchableOpacity
                 style={[styles.action, styles.skip]}
                 onPress={() => archiveThread(item)}
               >
                 <Text style={styles.skipText}>Done</Text>
               </TouchableOpacity>
-            </>
-          ) : reviewed ? (
-            <TouchableOpacity
-              style={[styles.action, styles.undo]}
-              onPress={() => decide(item, 'clear')}
-            >
-              <Text style={styles.undoText}>Undo ({item.decision})</Text>
-            </TouchableOpacity>
-          ) : (
-            <>
+            </View>
+          </>
+        ) : (
+          <View style={styles.actions}>
+            {filter === 'completed' ? (
               <TouchableOpacity
-                style={[styles.action, styles.keep]}
-                onPress={() => decide(item, 'keep')}
+                style={[styles.action, styles.undo]}
+                onPress={() => archiveThread(item, false)}
               >
-                <Text style={styles.keepText}>Keep</Text>
+                <Text style={styles.undoText}>Reopen</Text>
               </TouchableOpacity>
+            ) : reviewed ? (
               <TouchableOpacity
-                style={[styles.action, styles.skip]}
-                onPress={() => decide(item, 'skip')}
+                style={[styles.action, styles.undo]}
+                onPress={() => decide(item, 'clear')}
               >
-                <Text style={styles.skipText}>Skip</Text>
+                <Text style={styles.undoText}>Undo ({item.decision})</Text>
               </TouchableOpacity>
-            </>
-          )}
-        </View>
+            ) : (
+              <>
+                <TouchableOpacity
+                  style={[styles.action, styles.keep]}
+                  onPress={() => decide(item, 'keep')}
+                >
+                  <Text style={styles.keepText}>Keep</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.action, styles.skip]}
+                  onPress={() => decide(item, 'skip')}
+                >
+                  <Text style={styles.skipText}>Skip</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        )}
       </View>
     );
   };
@@ -819,6 +880,71 @@ export default function FacebookReviewScreen() {
       </Modal>
 
       <Modal
+        visible={saleForm !== null}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSaleForm(null)}
+      >
+        <View style={styles.modalBg}>
+          <View style={styles.purchaseModal}>
+            <Text style={styles.modalTitle}>Record sale</Text>
+            <Text style={styles.fieldLabel}>What you sold</Text>
+            <TextInput
+              style={styles.formInput}
+              value={saleForm?.name || ''}
+              onChangeText={(text) => setSaleForm((f) => ({ ...f, name: text }))}
+            />
+            <Text style={styles.fieldLabel}>Sold for</Text>
+            <TextInput
+              style={styles.formInput}
+              value={saleForm?.amount || ''}
+              onChangeText={(text) => setSaleForm((f) => ({ ...f, amount: text }))}
+              keyboardType="decimal-pad"
+              placeholder="0.00"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={styles.fieldLabel}>Shipping cost (optional)</Text>
+            <TextInput
+              style={styles.formInput}
+              value={saleForm?.shippingCost || ''}
+              onChangeText={(text) => setSaleForm((f) => ({ ...f, shippingCost: text }))}
+              keyboardType="decimal-pad"
+              placeholder="What you paid to ship, e.g. 8.50"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={styles.fieldLabel}>Number sold (optional)</Text>
+            <TextInput
+              style={styles.formInput}
+              value={saleForm?.quantity || ''}
+              onChangeText={(text) => setSaleForm((f) => ({ ...f, quantity: text }))}
+              keyboardType="numeric"
+              placeholder="e.g. 1"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={styles.fieldLabel}>Date</Text>
+            <DateField
+              style={styles.formInput}
+              textStyle={{ color: colors.text }}
+              value={saleForm?.date || ''}
+              onChange={(text) => setSaleForm((f) => ({ ...f, date: text }))}
+              placeholder="Select date"
+            />
+            <View style={styles.actions}>
+              <TouchableOpacity style={[styles.action, styles.saleButton]} onPress={submitSale}>
+                <Text style={styles.keepText}>Save sale</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.action, styles.skip]}
+                onPress={() => setSaleForm(null)}
+              >
+                <Text style={styles.skipText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={transcript !== null}
         animationType="slide"
         transparent
@@ -983,6 +1109,8 @@ const createStyles = (colors) =>
       borderRadius: 8,
     },
     actions: { flexDirection: 'row', gap: 10 },
+    secondaryActions: { marginTop: 8 },
+    saleButton: { backgroundColor: '#2e7d32' },
     action: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
     keep: { backgroundColor: colors.primary },
     keepText: { color: '#fff', fontWeight: '800' },

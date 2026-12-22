@@ -659,6 +659,55 @@ export const createInventoryRouter = () => {
     res.json({ ok: true, pending: list.filter((candidate) => !candidate.decision).length });
   });
 
+  // Create one sale from a conversation (threads where you sold something).
+  router.post('/facebook/create-sale', (req, res) => {
+    const body = req.body || {};
+    const list = readCandidates();
+    const entry = list.find((candidate) => candidate.thread === String(body.thread || ''));
+    if (!entry) return res.status(404).json({ error: 'Unknown thread' });
+
+    const amount = Number(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'amount must be greater than zero' });
+    }
+    const parsedDate = body.date ? new Date(String(body.date)) : null;
+    const soldDate =
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.getTime() : now();
+    const quantity = Math.max(1, Number(body.quantity) || 1);
+    const shippingCost =
+      body.shippingCost !== undefined &&
+      body.shippingCost !== null &&
+      String(body.shippingCost).trim() !== '' &&
+      Number.isFinite(Number(body.shippingCost)) &&
+      Number(body.shippingCost) >= 0
+        ? Number(body.shippingCost)
+        : 0;
+    const timestamp = now();
+
+    db.prepare(
+      `INSERT INTO sales (id, itemId, itemName, channel, quantity, salePrice,
+                          shippingCharged, fees, shippingCost, unitCost, costBasis, buyer,
+                          notes, soldDate, createdAt, updatedAt)
+       VALUES (?, NULL, ?, 'facebook', ?, ?, 0, 0, ?, 0, 0, ?, ?, ?, ?, ?)`
+    ).run(
+      crypto.randomUUID(),
+      String(body.name || entry.item || 'Facebook sale'),
+      quantity,
+      amount,
+      shippingCost,
+      entry.counterparty || null,
+      entry.snippet || null,
+      soldDate,
+      timestamp,
+      timestamp
+    );
+
+    entry.created = (Number(entry.created) || 0) + 1;
+    entry.decision = 'keep';
+    writeCandidates(list);
+    res.json({ ok: true, created: entry.created });
+  });
+
   // Create one purchase from a conversation, without closing the thread out:
   // a single chat can cover several separate buys.
   router.post('/facebook/create-purchase', (req, res) => {
