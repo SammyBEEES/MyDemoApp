@@ -38,6 +38,7 @@ export default function RecordSaleScreen({ navigation, route }) {
 
   const [name, setName] = useState(route?.params?.name || '');
   const [price, setPrice] = useState('');
+  const [shippingCost, setShippingCost] = useState('');
   const [date, setDate] = useState(todayDateInput());
   const [channel, setChannel] = useState('local');
   const [buyer, setBuyer] = useState('');
@@ -180,17 +181,28 @@ export default function RecordSaleScreen({ navigation, route }) {
       }
     }
 
+    if (shippingCost.trim()) {
+      const check = parseFloat(shippingCost);
+      if (!Number.isFinite(check) || check < 0) {
+        Alert.alert('Invalid shipping', 'Enter what you paid to ship as a number.');
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       let photoUri = null;
       if (photo) {
         photoUri = await persistImage(photo, 'sale.jpg', 'uploads');
       }
+      const parsedShippingCost = shippingCost.trim() ? parseFloat(shippingCost) : 0;
       await recordSale({
         ...(linkedItem ? { itemId: linkedItem.id, quantity } : {}),
         itemName: name.trim(),
         channel,
         salePrice: amount,
+        shippingCost:
+          Number.isFinite(parsedShippingCost) && parsedShippingCost > 0 ? parsedShippingCost : 0,
         soldDate: soldDate || Date.now(),
         buyer: buyer.trim() || null,
         notes: notes.trim() || null,
@@ -278,6 +290,16 @@ export default function RecordSaleScreen({ navigation, route }) {
           />
         </View>
       </View>
+
+      <Text style={styles.label}>Shipping cost (optional)</Text>
+      <TextInput
+        style={styles.input}
+        value={shippingCost}
+        onChangeText={setShippingCost}
+        keyboardType="decimal-pad"
+        placeholder="What you paid to ship, e.g. 8.50"
+        placeholderTextColor={colors.muted}
+      />
 
       <Text style={styles.label}>Channel</Text>
       <View style={styles.channels}>
