@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Voice Code</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b1220; color: #e5e7eb; font-family: system-ui, -apple-system, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh; }
+  header { padding: 14px 16px 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 800; }
+  .pill { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #94a3b8; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+  .dot.on { background: #22c55e; box-shadow: 0 0 10px #22c55e; }
+  .dot.busy { background: #f59e0b; }
+  .dot.err { background: #ef4444; }
+  #log { flex: 1; overflow-y: auto; padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; font-size: 15px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
+  .user { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+  .agent { align-self: flex-start; background: #1e293b; border: 1px solid #334155; border-bottom-left-radius: 4px; }
+  .sys { align-self: center; color: #94a3b8; font-size: 12px; background: none; padding: 2px; }
+  .err-msg { align-self: center; color: #fca5a5; font-size: 13px; background: none; }
+  #interim { min-height: 22px; padding: 0 18px 4px; color: #93c5fd; font-style: italic; font-size: 14px; }
+  #status { padding: 4px 16px; color: #94a3b8; font-size: 13px; }
+  .controls { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #1e293b; background: #0b1220; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  button.big { flex: 1; padding: 16px; border: 0; border-radius: 14px; font-size: 17px; font-weight: 800; color: #fff; background: #2563eb; }
+  button.big.stop { background: #b91c1c; }
+  button.big:disabled { opacity: 0.5; }
+  .settings { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #cbd5e1; }
+  .settings label { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .settings input[type=text] { flex: 1; background: #111827; border: 1px solid #334155; color: #e5e7eb; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .settings input[type=checkbox] { width: 18px; height: 18px; accent-color: #2563eb; }
+  .hint { font-size: 12px; color: #94a3b8; line-height: 1.35; }
+  #typeRow { display: none; }
+  #typeRow.open { display: flex; }
+  #typeInput { flex: 1; background: #111827; border: 1px solid #334155; color: #e5e7eb; border-radius: 10px; padding: 10px; font-size: 15px; }
+  #typeSend { padding: 10px 14px; border-radius: 10px; border: 0; background: #334155; color: #fff; font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Voice Code</h1>
+  <div class="pill"><span id="dot" class="dot"></span><span id="state">stopped</span></div>
+</header>
+
+<div id="log">
+  <div class="msg sys">Tap Start once, allow the microphone, then say “Hey Code …”. Keep the screen on; the app keeps it awake while listening.</div>
+</div>
+<div id="interim"></div>
+<div id="status"></div>
+
+<div class="controls">
+  <div class="row">
+    <button id="toggle" class="big">Start listening</button>
+  </div>
+  <div class="settings">
+    <label>Wake word <input id="wake" type="text" value="hey code" autocomplete="off"></label>
+    <label><span>Require wake word (otherwise every phrase is sent)</span><input id="requireWake" type="checkbox" checked></label>
+    <label><span>Read replies aloud</span><input id="speakReplies" type="checkbox" checked></label>
+    <label><span>Type instead (debug)</span><input id="showType" type="checkbox"></label>
+  </div>
+  <div id="typeRow" class="row">
+    <input id="typeInput" type="text" placeholder="Type a message to the agent" autocomplete="off">
+    <button id="typeSend">Send</button>
+  </div>
+  <div class="hint" id="hint">Uses Chrome’s built-in speech recognition on this phone. Stop before switching apps.</div>
+</div>
+
+<script>
+(() => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const logEl = document.getElementById('log');
+  const interimEl = document.getElementById('interim');
+  const statusEl = document.getElementById('status');
+  const dotEl = document.getElementById('dot');
+  const stateEl = document.getElementById('state');
+  const toggleEl = document.getElementById('toggle');
+  const wakeEl = document.getElementById('wake');
+  const requireWakeEl = document.getElementById('requireWake');
+  const speakRepliesEl = document.getElementById('speakReplies');
+  const showTypeEl = document.getElementById('showType');
+  const typeRowEl = document.getElementById('typeRow');
+  const typeInputEl = document.getElementById('typeInput');
+  const typeSendEl = document.getElementById('typeSend');
+
+  let armed = false;
+  let recognition = null;
+  let restartTimer = null;
+  let finalBuffer = '';
+  let flushTimer = null;
+  let followUpUntil = 0;
+  let processing = false;
+  let speaking = false;
+  let wakeLock = null;
+  let consecutiveErrors = 0;
+
+  const saved = JSON.parse(localStorage.getItem('voiceCodeSettings') || '{}');
+  if (saved.wake) wakeEl.value = saved.wake;
+  if (saved.requireWake === false) requireWakeEl.checked = false;
+  if (saved.speakReplies === false) speakRepliesEl.checked = false;
+  const saveSettings = () => {
+    localStorage.setItem('voiceCodeSettings', JSON.stringify({
+      wake: wakeEl.value,
+      requireWake: requireWakeEl.checked,
+      speakReplies: speakRepliesEl.checked,
+    }));
+  };
+  [wakeEl, requireWakeEl, speakRepliesEl].forEach((el) => el.addEventListener('change', saveSettings));
+
+  showTypeEl.addEventListener('change', () => typeRowEl.classList.toggle('open', showTypeEl.checked));
+  typeSendEl.addEventListener('click', () => {
+    const text = typeInputEl.value.trim();
+    if (!text) return;
+    typeInputEl.value = '';
+    sendToAgent(text);
+  });
+  typeInputEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') typeSendEl.click();
+  });
+
+  const setState = (state, detail = '') => {
+    stateEl.textContent = state;
+    dotEl.className = 'dot ' + (state === 'listening' ? 'on' : state === 'thinking' || state === 'speaking' ? 'busy' : state === 'error' ? 'err' : '');
+    statusEl.textContent = detail;
+  };
+
+  const addMessage = (kind, text) => {
+    const div = document.createElement('div');
+    div.className = 'msg ' + kind;
+    div.textContent = text;
+    logEl.appendChild(div);
+    // Keep the log from growing forever.
+    while (logEl.children.length > 60) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  };
+
+  const speakable = (text) => {
+    let out = text
+      .replace(/```[\s\S]*?```/g, ' Code block. ')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/[*_>~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (out.length > 700) out = out.slice(0, 700) + ' … the rest is on screen.';
+    return out;
+  };
+
+  const speakReply = (text) =>
+    new Promise((resolve) => {
+      if (!speakRepliesEl.checked || !('speechSynthesis' in window)) {
+        resolve();
+        return;
+      }
+      const content = speakable(text);
+      if (!content) {
+        resolve();
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(content);
+        utt.lang = 'en-US';
+        utt.rate = 1.05;
+        const voices = window.speechSynthesis.getVoices();
+        const en = voices.find((v) => /en-US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+        if (en) utt.voice = en;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolve();
+        };
+        utt.onend = finish;
+        utt.onerror = finish;
+        window.speechSynthesis.speak(utt);
+        setTimeout(finish, Math.min(60000, 4000 + content.length * 70));
+      } catch {
+        resolve();
+      }
+    });
+
+  const acquireWakeLock = async () => {
+    try {
+      if ('wakeLock' in navigator && armed && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch {
+      // Not fatal; the screen may dim.
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && armed) {
+      acquireWakeLock();
+      if (!speaking && !processing) ensureListening();
+    }
+  });
+
+  const sendToAgent = async (text) => {
+    if (processing) return;
+    processing = true;
+    followUpUntil = 0;
+    stopRecognition();
+    addMessage('user', text);
+    setState('thinking', 'Sending to OpenCode…');
+    try {
+      const resp = await fetch('./ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || `Request failed (${resp.status})`);
+      addMessage('agent', data.reply || '(no reply)');
+      processing = false;
+      if (armed) {
+        speaking = true;
+        setState('speaking', 'Speaking reply…');
+        await speakReply(data.reply || '');
+        speaking = false;
+        if (armed) {
+          setState('listening', `Listening… say “${wakeEl.value.trim() || 'Hey Code'}”`);
+          ensureListening();
+        }
+      } else {
+        setState('stopped', '');
+      }
+    } catch (error) {
+      processing = false;
+      addMessage('err-msg', error.message || 'Request failed');
+      setState('error', error.message || 'Request failed');
+      if (armed) {
+        setTimeout(() => {
+          if (armed) {
+            setState('listening', 'Listening…');
+            ensureListening();
+          }
+        }, 1200);
+      }
+    }
+  };
+
+  const handleUtterance = (raw) => {
+    const text = raw.trim();
+    if (!text) return;
+    const wakePhrase = (wakeEl.value || 'hey code').trim().toLowerCase();
+    let command = text;
+    if (requireWakeEl.checked) {
+      const lower = text.toLowerCase();
+      const at = lower.indexOf(wakePhrase);
+      if (at !== -1) {
+        command = text.slice(at + wakePhrase.length).replace(/^[\s,.:;!?-]+/, '');
+        followUpUntil = 0;
+        if (!command) {
+          followUpUntil = Date.now() + 15000;
+          setState('listening', 'Yes? Listening for your command…');
+          return;
+        }
+      } else if (Date.now() < followUpUntil) {
+        command = text;
+        followUpUntil = Date.now() + 15000;
+      } else {
+        addMessage('sys', `Ignored (no wake word): ${text}`);
+        return;
+      }
+    }
+    sendToAgent(command);
+  };
+
+  const stopRecognition = () => {
+    if (restartTimer) {
+      clearTimeout(restartTimer);
+      restartTimer = null;
+    }
+    if (recognition) {
+      try { recognition.onend = null; recognition.onerror = null; recognition.onresult = null; recognition.stop(); } catch {}
+      recognition = null;
+    }
+    interimEl.textContent = '';
+  };
+
+  const ensureListening = () => {
+    if (!armed || processing || speaking || recognition) return;
+    if (!SR) {
+      setState('error', 'Speech recognition is not available in this browser. Use Chrome.');
+      return;
+    }
+    recognition = new SR();
+    recognition.lang = 'en-US';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      consecutiveErrors = 0;
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        const transcript = result[0]?.transcript || '';
+        if (result.isFinal) {
+          finalBuffer = (finalBuffer + ' ' + transcript).trim();
+        } else {
+          interim += transcript;
+        }
+      }
+      interimEl.textContent = interim;
+      if (finalBuffer) {
+        if (flushTimer) clearTimeout(flushTimer);
+        flushTimer = setTimeout(() => {
+          const phrase = finalBuffer;
+          finalBuffer = '';
+          interimEl.textContent = '';
+          flushTimer = null;
+          handleUtterance(phrase);
+        }, 600);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      const code = event.error || 'unknown';
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        armed = false;
+        stopRecognition();
+        toggleEl.textContent = 'Start listening';
+        toggleEl.classList.remove('stop');
+        setState('error', 'Microphone permission denied. Allow mic for this site in Chrome.');
+        return;
+      }
+      if (code === 'network') {
+        consecutiveErrors += 1;
+        setState('listening', 'Speech network hiccup — retrying…');
+      }
+    };
+
+    recognition.onend = () => {
+      recognition = null;
+      if (!armed || processing || speaking) return;
+      const delay = consecutiveErrors ? 1500 : 250;
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        ensureListening();
+      }, delay);
+    };
+
+    try {
+      recognition.start();
+      setState('listening', `Listening… say “${wakeEl.value.trim() || 'Hey Code'}”`);
+    } catch {
+      recognition = null;
+      restartTimer = setTimeout(() => { restartTimer = null; ensureListening(); }, 800);
+    }
+  };
+
+  const start = async () => {
+    if (!SR) {
+      addMessage('err-msg', 'This browser has no speech recognition. Use Chrome on Android.');
+      return;
+    }
+    armed = true;
+    toggleEl.textContent = 'Stop listening';
+    toggleEl.classList.add('stop');
+    await acquireWakeLock();
+    // Unlock TTS on this user gesture (needed on some Android builds).
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const warm = new SpeechSynthesisUtterance(' ');
+        warm.volume = 0;
+        window.speechSynthesis.speak(warm);
+      }
+    } catch {}
+    ensureListening();
+  };
+
+  const stop = () => {
+    armed = false;
+    stopRecognition();
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    finalBuffer = '';
+    if (wakeLock) { try { wakeLock.release(); } catch {} wakeLock = null; }
+    toggleEl.textContent = 'Start listening';
+    toggleEl.classList.remove('stop');
+    setState('stopped', '');
+  };
+
+  toggleEl.addEventListener('click', () => {
+    if (armed) stop(); else start();
+  });
+
+  // Prime the voices list on Android.
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  }
+})();
+</script>
+</body>
+</html>
