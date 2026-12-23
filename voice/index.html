@@ -148,7 +148,11 @@
       .replace(/[*_>~]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    if (out.length > 700) out = out.slice(0, 700) + ' … the rest is on screen.';
+    // Spoken answers stay short even if the agent gets chatty; the full text
+    // is always on screen.
+    const sentences = out.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [out];
+    out = sentences.slice(0, 2).join(' ').trim();
+    if (out.length > 240) out = out.slice(0, 240).replace(/\s+\S*$/, '') + ' … the rest is on screen.';
     return out;
   };
 

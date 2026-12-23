@@ -55,13 +55,20 @@ const readBody = (req) =>
     req.on('error', reject);
   });
 
+// Voice prompts carry an instruction so the agent answers in a form that is
+// pleasant to hear over a phone speaker.
+const VOICE_PREFIX =
+  '[Voice prompt from my phone. Reply very briefly: at most 2 short sentences, ' +
+  'plain spoken text, no markdown, lists, or code blocks unless I explicitly ask ' +
+  'for them. When asked to change something, just make the change and confirm in a few words.] ';
+
 const askOpenCode = (text) =>
   new Promise((resolve, reject) => {
     if (!sessionId) {
       reject(new Error('No OpenCode session configured. Open the session first.'));
       return;
     }
-    const args = ['run', '--session', sessionId, '--format', 'json', text];
+    const args = ['run', '--session', sessionId, '--format', 'json', VOICE_PREFIX + text];
     const child = spawn(OPENCODE_BIN, args, {
       cwd: REPO,
       env: { ...process.env, OPENCODE_SESSION_ID: sessionId },
