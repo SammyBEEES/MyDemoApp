@@ -233,10 +233,17 @@ export default function PurchaseDetailScreen({ route, navigation }) {
 
   const openEdit = () => {
     setEditName(purchase?.name || '');
-    setEditCost(purchase?.cost != null ? String(purchase.cost) : '');
+    const shippedPurchase = Boolean(purchase?.shipped);
+    const storedShipping = Number(purchase?.shippingCost) || 0;
+    const storedTotal = Number(purchase?.cost) || 0;
+    // Stored cost is all-in; edit shows the item price with shipping separate.
+    const itemPrice = shippedPurchase && storedShipping > 0
+      ? Math.max(0, Number((storedTotal - storedShipping).toFixed(2)))
+      : storedTotal;
+    setEditCost(purchase?.cost != null || purchase?.cost === 0 ? String(itemPrice) : '');
     setEditQuantity(purchase?.quantity != null ? String(purchase.quantity) : '');
     setEditDistance(purchase?.distanceDriven != null ? String(purchase.distanceDriven) : '');
-    setEditShipped(Boolean(purchase?.shipped));
+    setEditShipped(shippedPurchase);
     setEditAdvancedOpen(false);
     setEditShipping(purchase?.shippingCost != null ? String(purchase.shippingCost) : '');
     setEditTracking(purchase?.trackingNumber || '');
@@ -271,6 +278,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
       Alert.alert('Invalid shipping', 'Enter what you paid for shipping as a number.');
       return;
     }
+    const totalCost = parsedCost + (editShipped ? parsedShipping || 0 : 0);
     const timestamp = parseDateInput(editDate);
     if (editDate.trim() && timestamp === null) {
       Alert.alert('Invalid date', 'Enter the purchase date as YYYY-MM-DD.');
@@ -284,7 +292,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
       newlyUploaded = newUploads;
       await updatePurchase(purchaseId, {
         name: editName.trim(),
-        cost: parsedCost,
+        cost: totalCost,
         quantity: parsedLotQuantity,
         distanceDriven: parsedDistance,
         shipped: editShipped ? 1 : 0,
@@ -713,7 +721,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
             />
             <View style={styles.fieldRow}>
               <View style={styles.fieldHalf}>
-                <Text style={styles.formLabel}>Total paid</Text>
+                <Text style={styles.formLabel}>{editShipped ? 'Item price' : 'Total paid'}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. 250"
@@ -746,6 +754,11 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                 />
               </View>
             </View>
+            {editShipped ? (
+              <Text style={styles.totalPreview}>
+                Total cost: {formatCurrency((parseFloat(editCost) || 0) + (parseFloat(editShipping) || 0))}
+              </Text>
+            ) : null}
             <Text style={styles.formLabel}>How you got it</Text>
             <View style={[styles.toggleRow, styles.toggleRowCompact]}>
               {[
@@ -954,6 +967,13 @@ const createStyles = (colors) =>
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
     dateInputCompact: { paddingHorizontal: 7, justifyContent: 'center' },
+    totalPreview: {
+      color: colors.primary,
+      fontWeight: '800',
+      fontSize: 14,
+      marginTop: -2,
+      marginBottom: 6,
+    },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
     toggleRowCompact: { marginBottom: 6 },

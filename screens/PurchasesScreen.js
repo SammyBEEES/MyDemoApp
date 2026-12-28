@@ -212,6 +212,8 @@ export default function PurchasesScreen({ navigation }) {
       Alert.alert('Invalid shipping', 'Enter what you paid for shipping as a number.');
       return;
     }
+    // Shipping is added on top: the purchase's cost is the all-in total.
+    const totalCost = parsedCost + (shipped ? parsedShipping || 0 : 0);
     const timestamp = parseDateInput(purchaseDate);
     if (purchaseDate.trim() && timestamp === null) {
       Alert.alert('Invalid date', 'Enter the purchase date as YYYY-MM-DD.');
@@ -223,7 +225,7 @@ export default function PurchasesScreen({ navigation }) {
       const { id: createdId, queued } = await saveNewPurchase(
         {
           name: name.trim(),
-          cost: parsedCost,
+          cost: totalCost,
           quantity: parsedLotQuantity,
           distanceDriven: parsedDistance,
           pickupAddress: shipped ? null : pickupAddress.trim() || null,
@@ -240,7 +242,7 @@ export default function PurchasesScreen({ navigation }) {
       const created = {
         id: createdId,
         name: name.trim() || 'Purchase',
-        cost: parsedCost,
+        cost: totalCost,
         quantity: parsedLotQuantity,
       };
       closeModal();
@@ -382,7 +384,7 @@ export default function PurchasesScreen({ navigation }) {
             />
             <View style={styles.fieldRow}>
               <View style={styles.fieldHalf}>
-                <Text style={styles.label}>Total paid</Text>
+                <Text style={styles.label}>{shipped ? 'Item price' : 'Total paid'}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. 250"
@@ -415,6 +417,11 @@ export default function PurchasesScreen({ navigation }) {
                 />
               </View>
             </View>
+            {shipped ? (
+              <Text style={styles.totalPreview}>
+                Total cost: {formatCurrency((parseFloat(cost) || 0) + (parseFloat(shippingCost) || 0))}
+              </Text>
+            ) : null}
             <Text style={styles.label}>How you got it</Text>
             <View style={[styles.toggleRow, styles.toggleRowCompact]}>
               {[
@@ -803,6 +810,13 @@ const createStyles = (colors) =>
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
     dateInputCompact: { paddingHorizontal: 7, justifyContent: 'center' },
+    totalPreview: {
+      color: colors.primary,
+      fontWeight: '800',
+      fontSize: 14,
+      marginTop: -2,
+      marginBottom: 6,
+    },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
     toggleRowCompact: { marginBottom: 6 },
