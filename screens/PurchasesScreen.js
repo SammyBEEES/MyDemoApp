@@ -403,7 +403,7 @@ export default function PurchasesScreen({ navigation }) {
             <Text style={styles.label}>Date purchased</Text>
             <DateField
               style={styles.input}
-              textStyle={{ color: colors.text }}
+              textStyle={{ color: colors.text, fontSize: 16 }}
               value={purchaseDate}
               onChange={setPurchaseDate}
               placeholder="Select date"
@@ -663,9 +663,9 @@ const createStyles = (colors) =>
       overflow: 'hidden',
       marginBottom: 10,
     },
-    toggleOption: { flex: 1, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.card },
+    toggleOption: { flex: 1, paddingVertical: 11, alignItems: 'center', backgroundColor: colors.card },
     toggleActive: { backgroundColor: colors.primary },
-    toggleText: { color: colors.muted, fontWeight: '700', fontSize: 13 },
+    toggleText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
     toggleTextActive: { color: '#fff' },
     checkbox: {
       width: 22,
@@ -721,17 +721,19 @@ const createStyles = (colors) =>
       borderColor: colors.border,
     },
     modalContent: { padding: 14 },
-    modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
-    label: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 13 },
+    modalTitle: { fontSize: 19, fontWeight: '800', color: colors.text, marginBottom: 8 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 14 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
       marginBottom: 8,
-      borderRadius: 8,
+      borderRadius: 10,
+      fontSize: 16,
+      minHeight: 48,
     },
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
@@ -743,8 +745,8 @@ const createStyles = (colors) =>
     calcWithToggle: { flexDirection: 'row', gap: 8, marginBottom: 8 },
     toggleRowInline: { flex: 1, marginBottom: 0 },
     calcButton: {
-      paddingHorizontal: 10,
-      paddingVertical: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: colors.primary,
@@ -752,9 +754,9 @@ const createStyles = (colors) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
-    calcButtonText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
-    advancedToggle: { paddingVertical: 8, marginBottom: 2 },
-    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 13 },
+    calcButtonText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
+    advancedToggle: { paddingVertical: 12, marginBottom: 2 },
+    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 14 },
     multiline: { minHeight: 70, textAlignVertical: 'top' },
     modalActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 2 },
   });

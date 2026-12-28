@@ -734,7 +734,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
             <Text style={styles.formLabel}>Date purchased</Text>
             <DateField
               style={styles.input}
-              textStyle={{ color: colors.text }}
+              textStyle={{ color: colors.text, fontSize: 16 }}
               value={editDate}
               onChange={setEditDate}
               placeholder="Select date"
@@ -939,27 +939,29 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       padding: 14,
     },
-    modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 6 },
+    modalTitle: { fontSize: 19, fontWeight: '800', color: colors.text, marginBottom: 6 },
     modalHint: { color: colors.muted, marginBottom: 10 },
     modalContent: { paddingBottom: 8 },
-    formLabel: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 13 },
+    formLabel: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 14 },
     formMultiline: { minHeight: 60, textAlignVertical: 'top' },
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
     toggleRowCompact: { marginBottom: 8 },
-    advancedToggle: { paddingVertical: 8, marginBottom: 2 },
-    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 13 },
+    advancedToggle: { paddingVertical: 12, marginBottom: 2 },
+    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 14 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
-      paddingHorizontal: 10,
-      paddingVertical: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
       marginBottom: 8,
-      borderRadius: 8,
+      borderRadius: 10,
+      fontSize: 16,
+      minHeight: 48,
     },
     ebayStatus: { color: colors.muted, marginBottom: 6 },
     ebayError: { color: '#b00020', marginBottom: 6 },
@@ -1004,8 +1006,8 @@ const createStyles = (colors) =>
       overflow: 'hidden',
       marginBottom: 10,
     },
-    toggleOption: { flex: 1, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.card },
+    toggleOption: { flex: 1, paddingVertical: 11, alignItems: 'center', backgroundColor: colors.card },
     toggleActive: { backgroundColor: colors.primary },
-    toggleText: { color: colors.muted, fontWeight: '700', fontSize: 13 },
+    toggleText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
     toggleTextActive: { color: '#fff' },
   });
