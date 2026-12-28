@@ -217,12 +217,11 @@ export default function RecordSaleScreen({ navigation, route }) {
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}
+      contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 12 }]}
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.hint}>
-        Pick an item from inventory so it comes out of stock, or record a sale not tied to
-        anything you've catalogued.
+        Pick from inventory to reduce stock, or record a standalone sale.
       </Text>
 
       <Text style={styles.label}>Item sold</Text>
@@ -295,26 +294,28 @@ export default function RecordSaleScreen({ navigation, route }) {
           />
         </View>
         <View style={styles.half}>
+          <Text style={styles.label}>Shipping</Text>
+          <TextInput
+            style={styles.input}
+            value={shippingCost}
+            onChangeText={setShippingCost}
+            keyboardType="decimal-pad"
+            placeholder="0.00"
+            placeholderTextColor={colors.muted}
+          />
+        </View>
+        <View style={styles.half}>
           <Text style={styles.label}>Date</Text>
           <DateField
-            style={styles.input}
-            textStyle={{ color: colors.text, fontSize: 16 }}
+            style={[styles.input, styles.dateInputCompact]}
+            textStyle={{ color: colors.text, fontSize: 14 }}
             value={date}
             onChange={setDate}
-            placeholder="Select date"
+            placeholder="Date"
+            hideIcon
           />
         </View>
       </View>
-
-      <Text style={styles.label}>Shipping cost (optional)</Text>
-      <TextInput
-        style={styles.input}
-        value={shippingCost}
-        onChangeText={setShippingCost}
-        keyboardType="decimal-pad"
-        placeholder="What you paid to ship, e.g. 8.50"
-        placeholderTextColor={colors.muted}
-      />
 
       <Text style={styles.label}>Channel</Text>
       <View style={styles.channels}>
@@ -461,52 +462,53 @@ export default function RecordSaleScreen({ navigation, route }) {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: { padding: 14, backgroundColor: colors.background },
-    hint: { color: colors.muted, fontSize: 14, marginBottom: 10, lineHeight: 19 },
-    label: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 14 },
+    container: { padding: 12, backgroundColor: colors.background },
+    hint: { color: colors.muted, fontSize: 13, marginBottom: 6, lineHeight: 17 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 2, fontSize: 13 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
-      paddingHorizontal: 12,
-      paddingVertical: 11,
-      marginBottom: 8,
-      borderRadius: 10,
-      fontSize: 16,
-      minHeight: 46,
+      paddingHorizontal: 10,
+      paddingVertical: 9,
+      marginBottom: 6,
+      borderRadius: 9,
+      fontSize: 15,
+      minHeight: 42,
     },
-    row: { flexDirection: 'row', gap: 10 },
-    scanRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 8 },
+    dateInputCompact: { paddingHorizontal: 7, justifyContent: 'center' },
+    row: { flexDirection: 'row', gap: 8 },
+    scanRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 6 },
     scanInput: { flex: 1, marginBottom: 0 },
     scanButton: {
-      minHeight: 46,
-      paddingHorizontal: 18,
-      borderRadius: 10,
+      minHeight: 42,
+      paddingHorizontal: 16,
+      borderRadius: 9,
       backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     scanButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 15 },
     bigOutlineButton: {
-      minHeight: 50,
+      minHeight: 44,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: colors.primary,
       backgroundColor: colors.cardAlt,
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: 10,
+      marginBottom: 8,
     },
-    bigOutlineButtonText: { color: colors.primary, fontWeight: '800', fontSize: 16 },
+    bigOutlineButtonText: { color: colors.primary, fontWeight: '800', fontSize: 15 },
     linkedBox: {
-      gap: 8,
+      gap: 6,
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: 10,
-      padding: 12,
-      marginBottom: 10,
+      padding: 10,
+      marginBottom: 8,
     },
     linkedText: { color: colors.text, fontSize: 15, fontWeight: '700' },
     linkedSub: { color: colors.muted, fontSize: 13 },
@@ -567,26 +569,26 @@ const createStyles = (colors) =>
     },
     cancelButtonText: { color: colors.text, fontWeight: '700', fontSize: 15 },
     half: { flex: 1 },
-    channels: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+    channels: { flexDirection: 'row', gap: 8, marginBottom: 6 },
     channel: {
       flex: 1,
-      minHeight: 46,
-      borderRadius: 10,
+      minHeight: 42,
+      borderRadius: 9,
       borderWidth: 1,
       borderColor: colors.border,
       alignItems: 'center',
       justifyContent: 'center',
     },
     channelActive: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.inputBg },
-    channelText: { color: colors.muted, fontWeight: '700', fontSize: 15 },
+    channelText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
     channelTextActive: { color: colors.primary },
-    notes: { minHeight: 80, textAlignVertical: 'top' },
-    photoWrap: { marginBottom: 10, gap: 8 },
-    photo: { width: '100%', height: 170, borderRadius: 10 },
-    photoButtons: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+    notes: { minHeight: 46, maxHeight: 70, textAlignVertical: 'top' },
+    photoWrap: { marginBottom: 8, gap: 6 },
+    photo: { width: '100%', height: 120, borderRadius: 10 },
+    photoButtons: { flexDirection: 'row', gap: 8, marginBottom: 8 },
     photoButton: {
       flex: 1,
-      minHeight: 56,
+      minHeight: 46,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: colors.primary,
@@ -596,12 +598,12 @@ const createStyles = (colors) =>
     },
     photoButtonText: { color: colors.primary, fontWeight: '800', fontSize: 15 },
     saveButton: {
-      minHeight: 58,
+      minHeight: 52,
       borderRadius: 12,
       backgroundColor: '#2e7d32',
       alignItems: 'center',
       justifyContent: 'center',
-      marginTop: 4,
+      marginTop: 2,
     },
-    saveButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 18 },
+    saveButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 17 },
   });
