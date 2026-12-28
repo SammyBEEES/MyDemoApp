@@ -515,14 +515,47 @@ export default function PurchasesScreen({ navigation }) {
                     <Text style={styles.checkLabel}>End at home, minus the normal commute</Text>
                   </TouchableOpacity>
                 ) : null}
-                <Text style={styles.label}>Pickup address</Text>
+                <Text style={styles.label}>Destination</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Where you bought it"
+                  placeholder="Where you picked it up"
                   placeholderTextColor={colors.muted}
                   value={pickupAddress}
                   onChangeText={setPickupAddress}
                 />
+                {addressOptions.length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.addressChipsScroll}
+                    contentContainerStyle={styles.addressChipsRow}
+                  >
+                    {addressOptions.map((address) => {
+                      const active = address === pickupAddress.trim();
+                      const lower = address.trim().toLowerCase();
+                      const chipLabel =
+                        homeAddress && lower === homeAddress.trim().toLowerCase()
+                          ? 'Home'
+                          : workAddress && lower === workAddress.trim().toLowerCase()
+                            ? 'Work'
+                            : address;
+                      return (
+                        <TouchableOpacity
+                          key={`dest-${address}`}
+                          style={[styles.addressChip, active && styles.addressChipActive]}
+                          onPress={() => setPickupAddress(address)}
+                        >
+                          <Text
+                            style={[styles.addressChipText, active && styles.addressChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {chipLabel}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
                 <View style={styles.calcWithToggle}>
                   <View style={[styles.toggleRow, styles.toggleRowInline]}>
                     {[
