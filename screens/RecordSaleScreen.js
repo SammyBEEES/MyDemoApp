@@ -48,6 +48,7 @@ export default function RecordSaleScreen({ navigation, route }) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [linkedQuantity, setLinkedQuantity] = useState('1');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTerm, setPickerTerm] = useState('');
   const [pickerItems, setPickerItems] = useState([]);
@@ -332,24 +333,37 @@ export default function RecordSaleScreen({ navigation, route }) {
         ))}
       </View>
 
-      <Text style={styles.label}>Buyer (optional)</Text>
-      <TextInput
-        style={styles.input}
-        value={buyer}
-        onChangeText={setBuyer}
-        placeholder="Name or username"
-        placeholderTextColor={colors.muted}
-      />
+      <TouchableOpacity
+        style={styles.advancedToggle}
+        onPress={() => setAdvancedOpen((value) => !value)}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.advancedToggleText}>
+          {advancedOpen ? '▾ Hide advanced (buyer, notes)' : '▸ Advanced (buyer, notes)'}
+        </Text>
+      </TouchableOpacity>
+      {advancedOpen ? (
+        <>
+          <Text style={styles.label}>Buyer (optional)</Text>
+          <TextInput
+            style={styles.input}
+            value={buyer}
+            onChangeText={setBuyer}
+            placeholder="Name or username"
+            placeholderTextColor={colors.muted}
+          />
 
-      <Text style={styles.label}>Notes (optional)</Text>
-      <TextInput
-        style={[styles.input, styles.notes]}
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-        placeholder="Where it sold, condition..."
-        placeholderTextColor={colors.muted}
-      />
+          <Text style={styles.label}>Notes (optional)</Text>
+          <TextInput
+            style={[styles.input, styles.notes]}
+            value={notes}
+            onChangeText={setNotes}
+            multiline
+            placeholder="Where it sold, condition..."
+            placeholderTextColor={colors.muted}
+          />
+        </>
+      ) : null}
 
       <Text style={styles.label}>Photo (optional)</Text>
       {photo ? (
@@ -465,6 +479,8 @@ const createStyles = (colors) =>
     container: { padding: 12, backgroundColor: colors.background },
     hint: { color: colors.muted, fontSize: 13, marginBottom: 6, lineHeight: 17 },
     label: { fontWeight: '600', color: colors.text, marginBottom: 2, fontSize: 13 },
+    advancedToggle: { paddingVertical: 8 },
+    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 13 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
