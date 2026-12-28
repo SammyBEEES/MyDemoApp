@@ -804,6 +804,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                 />
               </>
             )}
+            <PhotoPicker photos={editPhotos} onChange={setEditPhotos} compact />
             <TouchableOpacity
               style={styles.advancedToggle}
               onPress={() => setEditAdvancedOpen((value) => !value)}
@@ -836,7 +837,6 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                 />
               </>
             ) : null}
-            <PhotoPicker photos={editPhotos} onChange={setEditPhotos} compact />
             <View style={styles.modalActions}>
               <Button title="Cancel" onPress={() => setEditVisible(false)} />
               <Button

@@ -50,22 +50,20 @@ export default function PhotoPicker({ photos, onChange, label = 'Photos (optiona
   if (compact) {
     return (
       <View style={styles.compactWrap}>
-        <View style={styles.compactBar}>
-          <Text style={styles.compactLabel}>
-            {label}
-            {list.length ? ` (${list.length})` : ''}
-          </Text>
-          {hideButtons ? null : (
-            <>
-              <TouchableOpacity style={styles.compactBtn} onPress={pickFromLibrary} activeOpacity={0.8}>
-                <Text style={styles.compactBtnText}>Add photo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.compactBtn} onPress={takePhoto} activeOpacity={0.8}>
-                <Text style={styles.compactBtnText}>Take photo</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
+        <Text style={styles.compactLabel}>
+          {label}
+          {list.length ? ` (${list.length})` : ''}
+        </Text>
+        {hideButtons ? null : (
+          <View style={styles.compactBar}>
+            <TouchableOpacity style={styles.compactBtn} onPress={pickFromLibrary} activeOpacity={0.8}>
+              <Text style={styles.compactBtnText}>＋ Add photo</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.compactBtn} onPress={takePhoto} activeOpacity={0.8}>
+              <Text style={styles.compactBtnText}>Take photo</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {list.length > 0 ? (
           <View style={styles.compactThumbRow}>
             {list.map((uri, index) => (
@@ -130,17 +128,21 @@ const createStyles = (colors) =>
     removeText: { color: colors.background, fontSize: 15, fontWeight: '700', lineHeight: 17 },
     hint: { color: colors.muted, marginBottom: 10 },
     compactWrap: { marginBottom: 6 },
-    compactBar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    compactLabel: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' },
+    compactLabel: { color: colors.text, fontSize: 13, fontWeight: '600', marginBottom: 4 },
+    compactBar: { flexDirection: 'row', gap: 8 },
     compactBtn: {
-      paddingHorizontal: 10,
-      paddingVertical: 7,
-      borderRadius: 8,
+      flex: 1,
+      minHeight: 56,
+      paddingHorizontal: 12,
+      paddingVertical: 14,
+      borderRadius: 10,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: colors.primary,
       backgroundColor: colors.cardAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    compactBtnText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
-    compactThumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-    compactThumb: { width: 58, height: 58, borderRadius: 8, backgroundColor: colors.thumb },
+    compactBtnText: { color: colors.primary, fontSize: 15, fontWeight: '800' },
+    compactThumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+    compactThumb: { width: 96, height: 96, borderRadius: 10, backgroundColor: colors.thumb },
   });

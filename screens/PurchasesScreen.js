@@ -567,6 +567,7 @@ export default function PurchasesScreen({ navigation }) {
                 />
               </>
             )}
+            <PhotoPicker photos={photos} onChange={setPhotos} compact />
             <TouchableOpacity
               style={styles.advancedToggle}
               onPress={() => setAdvancedOpen((value) => !value)}
@@ -599,7 +600,6 @@ export default function PurchasesScreen({ navigation }) {
                 />
               </>
             ) : null}
-            <PhotoPicker photos={photos} onChange={setPhotos} compact />
             <View style={styles.modalActions}>
               <Button title="Cancel" onPress={closeModal} />
               <Button
