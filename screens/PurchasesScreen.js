@@ -366,7 +366,11 @@ export default function PurchasesScreen({ navigation }) {
         onRequestClose={closeModal}
       >
         <View style={styles.modalBg}>
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalContent}>
+          <ScrollView
+            style={styles.modal}
+            contentContainerStyle={styles.modalContent}
+            showsVerticalScrollIndicator={false}
+          >
             <Text style={styles.modalTitle}>New Purchase</Text>
             <Text style={styles.label}>Name (optional)</Text>
             <TextInput
@@ -654,16 +658,16 @@ const createStyles = (colors) =>
     notes: { color: colors.muted, fontSize: 13, fontStyle: 'italic', marginTop: 2 },
     cost: { fontSize: 16, fontWeight: '700', color: colors.primary },
     calcRow: { marginBottom: 10 },
-    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 },
     toggleRow: {
       flexDirection: 'row',
       borderRadius: 10,
       borderWidth: 1,
       borderColor: colors.border,
       overflow: 'hidden',
-      marginBottom: 10,
+      marginBottom: 6,
     },
-    toggleOption: { flex: 1, paddingVertical: 11, alignItems: 'center', backgroundColor: colors.card },
+    toggleOption: { flex: 1, paddingVertical: 10, alignItems: 'center', backgroundColor: colors.card },
     toggleActive: { backgroundColor: colors.primary },
     toggleText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
     toggleTextActive: { color: '#fff' },
@@ -712,41 +716,41 @@ const createStyles = (colors) =>
     },
     fabIcon: { color: '#ffffff', fontSize: 32, fontWeight: '700', lineHeight: 34 },
     buttonRow: { flexDirection: 'row', justifyContent: 'center', margin: 16 },
-    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 20 },
+    modalBg: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'center', padding: 8 },
     modal: {
       backgroundColor: colors.card,
       borderRadius: 14,
-      maxHeight: '94%',
+      maxHeight: '96%',
       borderWidth: 1,
       borderColor: colors.border,
     },
-    modalContent: { padding: 14 },
-    modalTitle: { fontSize: 19, fontWeight: '800', color: colors.text, marginBottom: 8 },
-    label: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 14 },
+    modalContent: { padding: 10 },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 4 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 2, fontSize: 13 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
       paddingHorizontal: 12,
-      paddingVertical: 12,
-      marginBottom: 8,
+      paddingVertical: 11,
+      marginBottom: 6,
       borderRadius: 10,
       fontSize: 16,
-      minHeight: 48,
+      minHeight: 46,
     },
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
-    toggleRowCompact: { marginBottom: 8 },
-    addressChipsScroll: { marginBottom: 8, marginTop: -2 },
+    toggleRowCompact: { marginBottom: 6 },
+    addressChipsScroll: { marginBottom: 4, marginTop: -2 },
     addressChipsRow: { gap: 6, paddingRight: 8 },
-    calcWithToggle: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+    calcWithToggle: { flexDirection: 'row', gap: 8, marginBottom: 6 },
     toggleRowInline: { flex: 1, marginBottom: 0 },
     calcButton: {
       paddingHorizontal: 12,
-      paddingVertical: 11,
+      paddingVertical: 10,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: colors.primary,
@@ -755,7 +759,7 @@ const createStyles = (colors) =>
       justifyContent: 'center',
     },
     calcButtonText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
-    advancedToggle: { paddingVertical: 12, marginBottom: 2 },
+    advancedToggle: { paddingVertical: 8, marginBottom: 0 },
     advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 14 },
     multiline: { minHeight: 70, textAlignVertical: 'top' },
     modalActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 2 },

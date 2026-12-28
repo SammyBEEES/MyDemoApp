@@ -697,7 +697,11 @@ export default function PurchaseDetailScreen({ route, navigation }) {
         onRequestClose={() => setEditVisible(false)}
       >
         <View style={styles.modalBg}>
-          <ScrollView style={styles.modal} contentContainerStyle={styles.modalContent}>
+          <ScrollView
+            style={styles.modal}
+            contentContainerStyle={styles.modalContent}
+            showsVerticalScrollIndicator={false}
+          >
             <Text style={styles.modalTitle}>Edit Purchase</Text>
             <Text style={styles.formLabel}>Name (optional)</Text>
             <TextInput
@@ -927,9 +931,9 @@ const createStyles = (colors) =>
     modalBg: {
       flex: 1,
       backgroundColor: colors.overlay,
-      paddingTop: 28,
-      paddingHorizontal: 12,
-      paddingBottom: 16,
+      paddingTop: 16,
+      paddingHorizontal: 10,
+      paddingBottom: 8,
     },
     modal: {
       flex: 1,
@@ -937,19 +941,19 @@ const createStyles = (colors) =>
       borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.border,
-      padding: 14,
+      padding: 12,
     },
-    modalTitle: { fontSize: 19, fontWeight: '800', color: colors.text, marginBottom: 6 },
+    modalTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: 4 },
     modalHint: { color: colors.muted, marginBottom: 10 },
     modalContent: { paddingBottom: 8 },
-    formLabel: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 14 },
+    formLabel: { fontWeight: '600', color: colors.text, marginBottom: 2, fontSize: 13 },
     formMultiline: { minHeight: 60, textAlignVertical: 'top' },
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
-    toggleRowCompact: { marginBottom: 8 },
-    advancedToggle: { paddingVertical: 12, marginBottom: 2 },
+    toggleRowCompact: { marginBottom: 6 },
+    advancedToggle: { paddingVertical: 8, marginBottom: 0 },
     advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 14 },
     input: {
       backgroundColor: colors.inputBg,
@@ -957,11 +961,11 @@ const createStyles = (colors) =>
       borderColor: colors.border,
       color: colors.text,
       paddingHorizontal: 12,
-      paddingVertical: 12,
-      marginBottom: 8,
+      paddingVertical: 11,
+      marginBottom: 6,
       borderRadius: 10,
       fontSize: 16,
-      minHeight: 48,
+      minHeight: 46,
     },
     ebayStatus: { color: colors.muted, marginBottom: 6 },
     ebayError: { color: '#b00020', marginBottom: 6 },
@@ -1006,7 +1010,7 @@ const createStyles = (colors) =>
       overflow: 'hidden',
       marginBottom: 10,
     },
-    toggleOption: { flex: 1, paddingVertical: 11, alignItems: 'center', backgroundColor: colors.card },
+    toggleOption: { flex: 1, paddingVertical: 10, alignItems: 'center', backgroundColor: colors.card },
     toggleActive: { backgroundColor: colors.primary },
     toggleText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
     toggleTextActive: { color: '#fff' },
