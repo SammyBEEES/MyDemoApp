@@ -26,7 +26,7 @@ export const formatDisplayDate = (value) => {
   return `${pad(date.getMonth() + 1)}/${pad(date.getDate())}/${date.getFullYear()}`;
 };
 
-export default function DateField({ value, onChange, placeholder = 'Select date', style, textStyle }) {
+export default function DateField({ value, onChange, placeholder = 'Select date', style, textStyle, hideIcon = false }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [open, setOpen] = useState(false);
@@ -83,7 +83,7 @@ export default function DateField({ value, onChange, placeholder = 'Select date'
         >
           {value ? formatDisplayDate(value) || value : placeholder}
         </Text>
-        <Text style={[styles.icon, textStyle]}>📅</Text>
+        {hideIcon ? null : <Text style={[styles.icon, textStyle]}>📅</Text>}
       </TouchableOpacity>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>

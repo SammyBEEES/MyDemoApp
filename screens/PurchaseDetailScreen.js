@@ -724,7 +724,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                 />
               </View>
               <View style={styles.fieldHalf}>
-                <Text style={styles.formLabel}>Quantity</Text>
+                <Text style={styles.formLabel}>Qty</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. 40"
@@ -734,15 +734,18 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                   keyboardType="numeric"
                 />
               </View>
+              <View style={styles.fieldHalf}>
+                <Text style={styles.formLabel}>Date</Text>
+                <DateField
+                  style={[styles.input, styles.dateInputCompact]}
+                  textStyle={{ color: colors.text, fontSize: 14 }}
+                  value={editDate}
+                  onChange={setEditDate}
+                  placeholder="Date"
+                  hideIcon
+                />
+              </View>
             </View>
-            <Text style={styles.formLabel}>Date purchased</Text>
-            <DateField
-              style={styles.input}
-              textStyle={{ color: colors.text, fontSize: 16 }}
-              value={editDate}
-              onChange={setEditDate}
-              placeholder="Select date"
-            />
             <Text style={styles.formLabel}>How you got it</Text>
             <View style={[styles.toggleRow, styles.toggleRowCompact]}>
               {[
@@ -950,6 +953,7 @@ const createStyles = (colors) =>
     formMultiline: { minHeight: 60, textAlignVertical: 'top' },
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
+    dateInputCompact: { paddingHorizontal: 7, justifyContent: 'center' },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
     toggleRowCompact: { marginBottom: 6 },

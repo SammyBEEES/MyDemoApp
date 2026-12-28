@@ -393,7 +393,7 @@ export default function PurchasesScreen({ navigation }) {
                 />
               </View>
               <View style={styles.fieldHalf}>
-                <Text style={styles.label}>Quantity</Text>
+                <Text style={styles.label}>Qty</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. 40"
@@ -403,15 +403,18 @@ export default function PurchasesScreen({ navigation }) {
                   keyboardType="numeric"
                 />
               </View>
+              <View style={styles.fieldHalf}>
+                <Text style={styles.label}>Date</Text>
+                <DateField
+                  style={[styles.input, styles.dateInputCompact]}
+                  textStyle={{ color: colors.text, fontSize: 14 }}
+                  value={purchaseDate}
+                  onChange={setPurchaseDate}
+                  placeholder="Date"
+                  hideIcon
+                />
+              </View>
             </View>
-            <Text style={styles.label}>Date purchased</Text>
-            <DateField
-              style={styles.input}
-              textStyle={{ color: colors.text, fontSize: 16 }}
-              value={purchaseDate}
-              onChange={setPurchaseDate}
-              placeholder="Select date"
-            />
             <Text style={styles.label}>How you got it</Text>
             <View style={[styles.toggleRow, styles.toggleRowCompact]}>
               {[
@@ -476,6 +479,13 @@ export default function PurchasesScreen({ navigation }) {
                   >
                     {addressOptions.map((address) => {
                       const active = address === startAddress.trim();
+                      const lower = address.trim().toLowerCase();
+                      const chipLabel =
+                        homeAddress && lower === homeAddress.trim().toLowerCase()
+                          ? 'Home'
+                          : workAddress && lower === workAddress.trim().toLowerCase()
+                            ? 'Work'
+                            : address;
                       return (
                         <TouchableOpacity
                           key={address}
@@ -486,7 +496,7 @@ export default function PurchasesScreen({ navigation }) {
                             style={[styles.addressChipText, active && styles.addressChipTextActive]}
                             numberOfLines={1}
                           >
-                            {address}
+                            {chipLabel}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -741,6 +751,7 @@ const createStyles = (colors) =>
     },
     fieldRow: { flexDirection: 'row', gap: 10 },
     fieldHalf: { flex: 1 },
+    dateInputCompact: { paddingHorizontal: 7, justifyContent: 'center' },
     fieldNarrow: { flex: 1 },
     fieldWide: { flex: 1.7 },
     toggleRowCompact: { marginBottom: 6 },
