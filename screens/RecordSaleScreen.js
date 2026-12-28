@@ -4,7 +4,6 @@ import {
   Text,
   TextInput,
   ScrollView,
-  Button,
   Image,
   FlatList,
   Modal,
@@ -235,13 +234,23 @@ export default function RecordSaleScreen({ navigation, route }) {
           placeholder="e.g. LEGO 75359"
           placeholderTextColor={colors.muted}
         />
-        <Button title="Scan" onPress={() => setScannerOpen(true)} />
+        <TouchableOpacity
+          style={styles.scanButton}
+          onPress={() => setScannerOpen(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.scanButtonText}>Scan</Text>
+        </TouchableOpacity>
       </View>
       {barcode ? <Text style={styles.hint}>Barcode {barcode}</Text> : null}
       {!linkedItem ? (
-        <View style={styles.pickButtonRow}>
-          <Button title="Pick from inventory" onPress={openPicker} />
-        </View>
+        <TouchableOpacity
+          style={styles.bigOutlineButton}
+          onPress={openPicker}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.bigOutlineButtonText}>Pick from inventory</Text>
+        </TouchableOpacity>
       ) : null}
       {linkedItem ? (
         <View style={styles.linkedBox}>
@@ -263,7 +272,13 @@ export default function RecordSaleScreen({ navigation, route }) {
               />
             </>
           ) : null}
-          <Button title="Remove link" color="#b00020" onPress={() => setLinkedItem(null)} />
+          <TouchableOpacity
+            style={styles.removeLinkButton}
+            onPress={() => setLinkedItem(null)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.removeLinkText}>Remove link</Text>
+          </TouchableOpacity>
         </View>
       ) : null}
 
@@ -283,7 +298,7 @@ export default function RecordSaleScreen({ navigation, route }) {
           <Text style={styles.label}>Date</Text>
           <DateField
             style={styles.input}
-            textStyle={{ color: colors.text }}
+            textStyle={{ color: colors.text, fontSize: 16 }}
             value={date}
             onChange={setDate}
             placeholder="Select date"
@@ -339,27 +354,33 @@ export default function RecordSaleScreen({ navigation, route }) {
       {photo ? (
         <View style={styles.photoWrap}>
           <Image source={{ uri: photo }} style={styles.photo} />
-          <Button title="Remove photo" onPress={() => setPhoto(null)} />
+          <TouchableOpacity
+            style={styles.removeLinkButton}
+            onPress={() => setPhoto(null)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.removeLinkText}>Remove photo</Text>
+          </TouchableOpacity>
         </View>
       ) : (
-        <View style={styles.row}>
-          <View style={styles.half}>
-            <Button title="Take Photo" onPress={takePhoto} />
-          </View>
-          <View style={styles.half}>
-            <Button title="Choose Photo" onPress={pickPhoto} />
-          </View>
+        <View style={styles.photoButtons}>
+          <TouchableOpacity style={styles.photoButton} onPress={takePhoto} activeOpacity={0.8}>
+            <Text style={styles.photoButtonText}>Take photo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.photoButton} onPress={pickPhoto} activeOpacity={0.8}>
+            <Text style={styles.photoButtonText}>Choose photo</Text>
+          </TouchableOpacity>
         </View>
       )}
 
-      <View style={styles.actions}>
-        <Button
-          title={saving ? 'Saving...' : 'Record sale'}
-          color="#2e7d32"
-          onPress={save}
-          disabled={saving}
-        />
-      </View>
+      <TouchableOpacity
+        style={[styles.saveButton, saving && { opacity: 0.6 }]}
+        onPress={save}
+        disabled={saving}
+        activeOpacity={0.85}
+      >
+        <Text style={styles.saveButtonText}>{saving ? 'Saving...' : 'Record sale'}</Text>
+      </TouchableOpacity>
       <Modal
         visible={pickerOpen}
         animationType="slide"
@@ -418,7 +439,13 @@ export default function RecordSaleScreen({ navigation, route }) {
               />
             )}
             <View style={styles.modalActions}>
-              <Button title="Cancel" onPress={() => setPickerOpen(false)} />
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setPickerOpen(false)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -434,50 +461,81 @@ export default function RecordSaleScreen({ navigation, route }) {
 
 const createStyles = (colors) =>
   StyleSheet.create({
-    container: { padding: 16, backgroundColor: colors.background },
-    hint: { color: colors.muted, fontSize: 13, marginBottom: 12, lineHeight: 18 },
-    label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
+    container: { padding: 14, backgroundColor: colors.background },
+    hint: { color: colors.muted, fontSize: 14, marginBottom: 10, lineHeight: 19 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 14 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
-      padding: 10,
-      marginBottom: 10,
-      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 11,
+      marginBottom: 8,
+      borderRadius: 10,
+      fontSize: 16,
+      minHeight: 46,
     },
-    row: { flexDirection: 'row', gap: 12 },
-    scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+    row: { flexDirection: 'row', gap: 10 },
+    scanRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 8 },
     scanInput: { flex: 1, marginBottom: 0 },
-    pickButtonRow: { marginBottom: 10 },
+    scanButton: {
+      minHeight: 46,
+      paddingHorizontal: 18,
+      borderRadius: 10,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    scanButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 15 },
+    bigOutlineButton: {
+      minHeight: 50,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.cardAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 10,
+    },
+    bigOutlineButtonText: { color: colors.primary, fontWeight: '800', fontSize: 16 },
     linkedBox: {
       gap: 8,
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 8,
-      padding: 10,
+      borderRadius: 10,
+      padding: 12,
       marginBottom: 10,
     },
-    linkedText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-    linkedSub: { color: colors.muted, fontSize: 12 },
+    linkedText: { color: colors.text, fontSize: 15, fontWeight: '700' },
+    linkedSub: { color: colors.muted, fontSize: 13 },
+    removeLinkButton: {
+      minHeight: 44,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: '#b00020',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    removeLinkText: { color: '#b00020', fontWeight: '800', fontSize: 15 },
     modalBg: {
       flex: 1,
       backgroundColor: colors.overlay,
       justifyContent: 'center',
-      padding: 16,
+      padding: 10,
     },
     modal: {
       backgroundColor: colors.card,
       borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.border,
-      padding: 16,
-      maxHeight: '85%',
+      padding: 14,
+      maxHeight: '88%',
     },
     modalTitle: {
       color: colors.text,
-      fontSize: 18,
+      fontSize: 20,
       fontWeight: '800',
       marginBottom: 10,
     },
@@ -487,32 +545,63 @@ const createStyles = (colors) =>
     pickRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
-      paddingVertical: 8,
+      gap: 12,
+      paddingVertical: 11,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
     },
-    pickThumb: { width: 52, height: 52, borderRadius: 8, backgroundColor: colors.thumb },
+    pickThumb: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.thumb },
     pickThumbPlaceholder: { backgroundColor: colors.inputBg },
     pickInfo: { flex: 1 },
-    pickName: { color: colors.text, fontWeight: '600' },
-    pickMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+    pickName: { color: colors.text, fontWeight: '700', fontSize: 15 },
+    pickMeta: { color: colors.muted, fontSize: 13, marginTop: 2 },
     modalActions: { marginTop: 10, alignItems: 'flex-end' },
-    half: { flex: 1 },
-    channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-    channel: {
-      minWidth: '22%',
-      paddingVertical: 10,
-      borderRadius: 8,
+    cancelButton: {
+      minHeight: 46,
+      paddingHorizontal: 22,
+      borderRadius: 10,
       borderWidth: 1,
       borderColor: colors.border,
       alignItems: 'center',
+      justifyContent: 'center',
     },
-    channelActive: { borderColor: colors.primary, borderWidth: 2, paddingVertical: 9 },
-    channelText: { color: colors.muted, fontWeight: '600' },
+    cancelButtonText: { color: colors.text, fontWeight: '700', fontSize: 15 },
+    half: { flex: 1 },
+    channels: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+    channel: {
+      flex: 1,
+      minHeight: 46,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    channelActive: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.inputBg },
+    channelText: { color: colors.muted, fontWeight: '700', fontSize: 15 },
     channelTextActive: { color: colors.primary },
-    notes: { minHeight: 70, textAlignVertical: 'top' },
+    notes: { minHeight: 80, textAlignVertical: 'top' },
     photoWrap: { marginBottom: 10, gap: 8 },
-    photo: { width: '100%', height: 160, borderRadius: 10 },
-    actions: { marginTop: 8 },
+    photo: { width: '100%', height: 170, borderRadius: 10 },
+    photoButtons: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+    photoButton: {
+      flex: 1,
+      minHeight: 56,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.cardAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    photoButtonText: { color: colors.primary, fontWeight: '800', fontSize: 15 },
+    saveButton: {
+      minHeight: 58,
+      borderRadius: 12,
+      backgroundColor: '#2e7d32',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 4,
+    },
+    saveButtonText: { color: '#ffffff', fontWeight: '800', fontSize: 18 },
   });
