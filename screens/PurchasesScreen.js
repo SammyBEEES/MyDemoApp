@@ -574,8 +574,8 @@ export default function PurchasesScreen({ navigation }) {
             >
               <Text style={styles.advancedToggleText}>
                 {advancedOpen
-                  ? '▾ Hide advanced (supplier, notes, photos)'
-                  : '▸ Advanced (supplier, notes, photos)'}
+                  ? '▾ Hide advanced (supplier, notes)'
+                  : '▸ Advanced (supplier, notes)'}
               </Text>
             </TouchableOpacity>
             {advancedOpen ? (
@@ -597,9 +597,9 @@ export default function PurchasesScreen({ navigation }) {
                   onChangeText={setNotes}
                   multiline
                 />
-                <PhotoPicker photos={photos} onChange={setPhotos} />
               </>
             ) : null}
+            <PhotoPicker photos={photos} onChange={setPhotos} compact />
             <View style={styles.modalActions}>
               <Button title="Cancel" onPress={closeModal} />
               <Button

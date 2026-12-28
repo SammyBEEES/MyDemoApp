@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { View, Text, Image, Button, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Image, Button, Pressable, TouchableOpacity, StyleSheet } from 'react-native';
 import { Alert } from '../services/alert';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../theme/ThemeProvider';
 
-export default function PhotoPicker({ photos, onChange, label = 'Photos (optional)', hideButtons = false }) {
+export default function PhotoPicker({ photos, onChange, label = 'Photos (optional)', hideButtons = false, compact = false }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const list = photos || [];
@@ -46,6 +46,41 @@ export default function PhotoPicker({ photos, onChange, label = 'Photos (optiona
   const removePhoto = (index) => {
     onChange(list.filter((_, itemIndex) => itemIndex !== index));
   };
+
+  if (compact) {
+    return (
+      <View style={styles.compactWrap}>
+        <View style={styles.compactBar}>
+          <Text style={styles.compactLabel}>
+            {label}
+            {list.length ? ` (${list.length})` : ''}
+          </Text>
+          {hideButtons ? null : (
+            <>
+              <TouchableOpacity style={styles.compactBtn} onPress={pickFromLibrary} activeOpacity={0.8}>
+                <Text style={styles.compactBtnText}>Add photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.compactBtn} onPress={takePhoto} activeOpacity={0.8}>
+                <Text style={styles.compactBtnText}>Take photo</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+        {list.length > 0 ? (
+          <View style={styles.compactThumbRow}>
+            {list.map((uri, index) => (
+              <View key={`${uri}-${index}`} style={styles.thumbWrap}>
+                <Image source={{ uri }} style={styles.compactThumb} />
+                <Pressable style={styles.remove} hitSlop={8} onPress={() => removePhoto(index)}>
+                  <Text style={styles.removeText}>×</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View>
@@ -94,4 +129,18 @@ const createStyles = (colors) =>
     },
     removeText: { color: colors.background, fontSize: 15, fontWeight: '700', lineHeight: 17 },
     hint: { color: colors.muted, marginBottom: 10 },
+    compactWrap: { marginBottom: 6 },
+    compactBar: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    compactLabel: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600' },
+    compactBtn: {
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.cardAlt,
+    },
+    compactBtnText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+    compactThumbRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+    compactThumb: { width: 58, height: 58, borderRadius: 8, backgroundColor: colors.thumb },
   });

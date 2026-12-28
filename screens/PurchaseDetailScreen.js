@@ -811,8 +811,8 @@ export default function PurchaseDetailScreen({ route, navigation }) {
             >
               <Text style={styles.advancedToggleText}>
                 {editAdvancedOpen
-                  ? '▾ Hide advanced (supplier, notes, photos)'
-                  : '▸ Advanced (supplier, notes, photos)'}
+                  ? '▾ Hide advanced (supplier, notes)'
+                  : '▸ Advanced (supplier, notes)'}
               </Text>
             </TouchableOpacity>
             {editAdvancedOpen ? (
@@ -834,9 +834,9 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                   onChangeText={setEditNotes}
                   multiline
                 />
-                <PhotoPicker photos={editPhotos} onChange={setEditPhotos} />
               </>
             ) : null}
+            <PhotoPicker photos={editPhotos} onChange={setEditPhotos} compact />
             <View style={styles.modalActions}>
               <Button title="Cancel" onPress={() => setEditVisible(false)} />
               <Button
