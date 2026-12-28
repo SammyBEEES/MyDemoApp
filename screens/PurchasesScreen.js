@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { initDB } from '../db/init';
 import { getPurchases, calculateMileage } from '../services/inventoryRepo';
+import { listVoicePending } from '../services/voicePending';
 import { loadStartAddresses, loadHomeAddress, loadWorkAddress } from '../services/startAddresses';
 import { parseDateInput, todayDateInput } from '../services/dateUtils';
 import PhotoPicker from '../components/PhotoPicker';
@@ -22,6 +23,7 @@ export default function PurchasesScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [purchases, setPurchases] = useState([]);
+  const [voicePending, setVoicePending] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [name, setName] = useState('');
@@ -40,6 +42,7 @@ export default function PurchasesScreen({ navigation }) {
   const [oneWay, setOneWay] = useState(false);
   const [endAddress, setEndAddress] = useState('');
   const [shipped, setShipped] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [shippingCost, setShippingCost] = useState('');
   const [trackingNumber, setTrackingNumber] = useState('');
 
@@ -63,8 +66,12 @@ export default function PurchasesScreen({ navigation }) {
   const load = useCallback(async () => {
     try {
       await initDB();
-      const data = await getPurchases();
+      const [data, pendingVoice] = await Promise.all([
+        getPurchases(),
+        listVoicePending().catch(() => []),
+      ]);
       setPurchases(data || []);
+      setVoicePending(pendingVoice || []);
     } catch (e) {
       console.log(e);
     } finally {
@@ -98,6 +105,7 @@ export default function PurchasesScreen({ navigation }) {
     setShipped(false);
     setShippingCost('');
     setTrackingNumber('');
+    setAdvancedOpen(false);
     setModalVisible(true);
   };
 
@@ -114,6 +122,7 @@ export default function PurchasesScreen({ navigation }) {
     setShipped(false);
     setShippingCost('');
     setTrackingNumber('');
+    setAdvancedOpen(false);
     setNotes('');
     setPhotos([]);
   };
@@ -311,6 +320,21 @@ export default function PurchasesScreen({ navigation }) {
           Total spent: {formatCurrency(total)} ({purchases.length} lot(s))
         </Text>
       </View>
+      {voicePending.length > 0 ? (
+        <TouchableOpacity
+          style={styles.voiceBanner}
+          onPress={() => navigation.navigate('VoicePending')}
+          activeOpacity={0.8}
+        >
+          <View style={styles.info}>
+            <Text style={styles.voiceBannerTitle}>
+              {voicePending.length} voice purchase{voicePending.length === 1 ? '' : 's'} to confirm
+            </Text>
+            <Text style={styles.meta}>Add mileage and confirm before they join Purchases</Text>
+          </View>
+          <Text style={styles.voiceBannerArrow}>Review →</Text>
+        </TouchableOpacity>
+      ) : null}
       {loading ? (
         <Text style={styles.message}>Loading...</Text>
       ) : purchases.length === 0 ? (
@@ -352,24 +376,30 @@ export default function PurchasesScreen({ navigation }) {
               value={name}
               onChangeText={setName}
             />
-            <Text style={styles.label}>Total paid</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 250"
-              placeholderTextColor={colors.muted}
-              value={cost}
-              onChangeText={setCost}
-              keyboardType="numeric"
-            />
-            <Text style={styles.label}>Quantity of items (optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 40"
-              placeholderTextColor={colors.muted}
-              value={lotQuantity}
-              onChangeText={setLotQuantity}
-              keyboardType="numeric"
-            />
+            <View style={styles.fieldRow}>
+              <View style={styles.fieldHalf}>
+                <Text style={styles.label}>Total paid</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 250"
+                  placeholderTextColor={colors.muted}
+                  value={cost}
+                  onChangeText={setCost}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={styles.fieldHalf}>
+                <Text style={styles.label}>Quantity</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 40"
+                  placeholderTextColor={colors.muted}
+                  value={lotQuantity}
+                  onChangeText={setLotQuantity}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
             <Text style={styles.label}>Date purchased</Text>
             <DateField
               style={styles.input}
@@ -379,9 +409,9 @@ export default function PurchasesScreen({ navigation }) {
               placeholder="Select date"
             />
             <Text style={styles.label}>How you got it</Text>
-            <View style={styles.toggleRow}>
+            <View style={[styles.toggleRow, styles.toggleRowCompact]}>
               {[
-                { key: false, label: 'Picked up in person' },
+                { key: false, label: 'Picked up' },
                 { key: true, label: 'Shipped to me' },
               ].map((option) => (
                 <TouchableOpacity
@@ -399,144 +429,173 @@ export default function PurchasesScreen({ navigation }) {
               ))}
             </View>
             {shipped ? (
-              <>
-                <Text style={styles.label}>Shipping paid (optional, part of the total)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 12"
-                  placeholderTextColor={colors.muted}
-                  value={shippingCost}
-                  onChangeText={setShippingCost}
-                  keyboardType="numeric"
-                />
-                <Text style={styles.label}>Tracking number (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 9400100000000000000000"
-                  placeholderTextColor={colors.muted}
-                  value={trackingNumber}
-                  onChangeText={setTrackingNumber}
-                  autoCapitalize="characters"
-                />
-              </>
+              <View style={styles.fieldRow}>
+                <View style={styles.fieldNarrow}>
+                  <Text style={styles.label}>Shipping paid</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. 12"
+                    placeholderTextColor={colors.muted}
+                    value={shippingCost}
+                    onChangeText={setShippingCost}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.fieldWide}>
+                  <Text style={styles.label}>Tracking (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Tracking number"
+                    placeholderTextColor={colors.muted}
+                    value={trackingNumber}
+                    onChangeText={setTrackingNumber}
+                    autoCapitalize="characters"
+                  />
+                </View>
+              </View>
             ) : (
               <>
-            <Text style={styles.label}>Started from</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Home address or town"
-              placeholderTextColor={colors.muted}
-              value={startAddress}
-              onChangeText={setStartAddress}
-            />
-            {addressOptions.length > 0 ? (
-              <View style={styles.addressChips}>
-                {addressOptions.map((address) => {
-                  const active = address === startAddress.trim();
-                  return (
-                    <TouchableOpacity
-                      key={address}
-                      style={[styles.addressChip, active && styles.addressChipActive]}
-                      onPress={() => setStartAddress(address)}
-                    >
-                      <Text
-                        style={[styles.addressChipText, active && styles.addressChipTextActive]}
-                        numberOfLines={1}
-                      >
-                        {address}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ) : null}
-            {homeAddress && workAddress && startAddress.trim().toLowerCase() === workAddress.trim().toLowerCase() ? (
-              <TouchableOpacity
-                style={styles.checkRow}
-                onPress={() => setEndAtHome((value) => !value)}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.checkbox, endAtHome && styles.checkboxOn]}>
-                  {endAtHome ? <Text style={styles.checkMark}>✓</Text> : null}
-                </View>
-                <Text style={styles.checkLabel}>End at home, minus the normal commute</Text>
-              </TouchableOpacity>
-            ) : null}
-            <Text style={styles.label}>Pickup address</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Where you bought it"
-              placeholderTextColor={colors.muted}
-              value={pickupAddress}
-              onChangeText={setPickupAddress}
-            />
-            <View style={styles.toggleRow}>
-              {[
-                { key: false, label: 'Round trip' },
-                { key: true, label: 'One way' },
-              ].map((option) => (
-                <TouchableOpacity
-                  key={String(option.key)}
-                  style={[styles.toggleOption, oneWay === option.key && styles.toggleActive]}
-                  onPress={() => setOneWay(option.key)}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[styles.toggleText, oneWay === option.key && styles.toggleTextActive]}
-                  >
-                    {option.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {oneWay ? (
-              <>
-                <Text style={styles.label}>Where you went next (optional)</Text>
+                <Text style={styles.label}>Started from</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Next stop, e.g. another pickup"
+                  placeholder="Home address or town"
                   placeholderTextColor={colors.muted}
-                  value={endAddress}
-                  onChangeText={setEndAddress}
+                  value={startAddress}
+                  onChangeText={setStartAddress}
+                />
+                {addressOptions.length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.addressChipsScroll}
+                    contentContainerStyle={styles.addressChipsRow}
+                  >
+                    {addressOptions.map((address) => {
+                      const active = address === startAddress.trim();
+                      return (
+                        <TouchableOpacity
+                          key={address}
+                          style={[styles.addressChip, active && styles.addressChipActive]}
+                          onPress={() => setStartAddress(address)}
+                        >
+                          <Text
+                            style={[styles.addressChipText, active && styles.addressChipTextActive]}
+                            numberOfLines={1}
+                          >
+                            {address}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+                {homeAddress && workAddress && startAddress.trim().toLowerCase() === workAddress.trim().toLowerCase() ? (
+                  <TouchableOpacity
+                    style={styles.checkRow}
+                    onPress={() => setEndAtHome((value) => !value)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[styles.checkbox, endAtHome && styles.checkboxOn]}>
+                      {endAtHome ? <Text style={styles.checkMark}>✓</Text> : null}
+                    </View>
+                    <Text style={styles.checkLabel}>End at home, minus the normal commute</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <Text style={styles.label}>Pickup address</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Where you bought it"
+                  placeholderTextColor={colors.muted}
+                  value={pickupAddress}
+                  onChangeText={setPickupAddress}
+                />
+                <View style={styles.calcWithToggle}>
+                  <View style={[styles.toggleRow, styles.toggleRowInline]}>
+                    {[
+                      { key: false, label: 'Round trip' },
+                      { key: true, label: 'One way' },
+                    ].map((option) => (
+                      <TouchableOpacity
+                        key={String(option.key)}
+                        style={[styles.toggleOption, oneWay === option.key && styles.toggleActive]}
+                        onPress={() => setOneWay(option.key)}
+                        activeOpacity={0.8}
+                      >
+                        <Text
+                          style={[styles.toggleText, oneWay === option.key && styles.toggleTextActive]}
+                        >
+                          {option.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity
+                    style={styles.calcButton}
+                    onPress={calculateDistance}
+                    disabled={calculating}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.calcButtonText}>
+                      {calculating ? '…' : 'Calculate trip'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {oneWay ? (
+                  <>
+                    <Text style={styles.label}>Where you went next (optional)</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="Next stop, e.g. another pickup"
+                      placeholderTextColor={colors.muted}
+                      value={endAddress}
+                      onChangeText={setEndAddress}
+                    />
+                  </>
+                ) : null}
+                <Text style={styles.label}>Distance driven (mi, optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 45"
+                  placeholderTextColor={colors.muted}
+                  value={distance}
+                  onChangeText={setDistance}
+                  keyboardType="numeric"
                 />
               </>
-            ) : null}
-            <View style={styles.calcRow}>
-              <Button
-                title={calculating ? 'Calculating...' : 'Calculate trip'}
-                onPress={calculateDistance}
-                disabled={calculating}
-              />
-            </View>
-            <Text style={styles.label}>Distance driven (miles, optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 45"
-              placeholderTextColor={colors.muted}
-              value={distance}
-              onChangeText={setDistance}
-              keyboardType="numeric"
-            />
-              </>
             )}
-            <Text style={styles.label}>Supplier / source (optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Facebook Marketplace"
-              placeholderTextColor={colors.muted}
-              value={supplier}
-              onChangeText={setSupplier}
-            />
-            <Text style={styles.label}>Notes (optional)</Text>
-            <TextInput
-              style={[styles.input, styles.multiline]}
-              placeholder="Anything else about this lot"
-              placeholderTextColor={colors.muted}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-            />
-            <PhotoPicker photos={photos} onChange={setPhotos} />
+            <TouchableOpacity
+              style={styles.advancedToggle}
+              onPress={() => setAdvancedOpen((value) => !value)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.advancedToggleText}>
+                {advancedOpen
+                  ? '▾ Hide advanced (supplier, notes, photos)'
+                  : '▸ Advanced (supplier, notes, photos)'}
+              </Text>
+            </TouchableOpacity>
+            {advancedOpen ? (
+              <>
+                <Text style={styles.label}>Supplier / source (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Facebook Marketplace"
+                  placeholderTextColor={colors.muted}
+                  value={supplier}
+                  onChangeText={setSupplier}
+                />
+                <Text style={styles.label}>Notes (optional)</Text>
+                <TextInput
+                  style={[styles.input, styles.multiline]}
+                  placeholder="Anything else about this lot"
+                  placeholderTextColor={colors.muted}
+                  value={notes}
+                  onChangeText={setNotes}
+                  multiline
+                />
+                <PhotoPicker photos={photos} onChange={setPhotos} />
+              </>
+            ) : null}
             <View style={styles.modalActions}>
               <Button title="Cancel" onPress={closeModal} />
               <Button
@@ -558,6 +617,19 @@ const createStyles = (colors) =>
     header: { paddingHorizontal: 16, paddingTop: 12, gap: 4 },
     title: { fontSize: 22, fontWeight: '700', color: colors.text },
     subtitle: { color: colors.muted, fontSize: 15 },
+    voiceBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginHorizontal: 16,
+      marginTop: 10,
+      padding: 12,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.card,
+    },
+    voiceBannerTitle: { fontSize: 15, fontWeight: '700', color: colors.primary },
+    voiceBannerArrow: { fontSize: 14, fontWeight: '700', color: colors.primary },
     actionButton: { marginTop: 6 },
     list: { paddingHorizontal: 16, paddingTop: 12 },
     item: {
@@ -591,9 +663,9 @@ const createStyles = (colors) =>
       overflow: 'hidden',
       marginBottom: 10,
     },
-    toggleOption: { flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.card },
+    toggleOption: { flex: 1, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.card },
     toggleActive: { backgroundColor: colors.primary },
-    toggleText: { color: colors.muted, fontWeight: '700' },
+    toggleText: { color: colors.muted, fontWeight: '700', fontSize: 13 },
     toggleTextActive: { color: '#fff' },
     checkbox: {
       width: 22,
@@ -609,8 +681,8 @@ const createStyles = (colors) =>
     checkLabel: { color: colors.text, flex: 1 },
     addressChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
     addressChip: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
       borderRadius: 999,
       borderWidth: 1,
       borderColor: colors.border,
@@ -644,22 +716,45 @@ const createStyles = (colors) =>
     modal: {
       backgroundColor: colors.card,
       borderRadius: 14,
-      maxHeight: '80%',
+      maxHeight: '94%',
       borderWidth: 1,
       borderColor: colors.border,
     },
-    modalContent: { padding: 18 },
-    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 12 },
-    label: { fontWeight: '600', color: colors.text, marginBottom: 6 },
+    modalContent: { padding: 14 },
+    modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 8 },
+    label: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 13 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
-      padding: 10,
-      marginBottom: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      marginBottom: 8,
       borderRadius: 8,
     },
+    fieldRow: { flexDirection: 'row', gap: 10 },
+    fieldHalf: { flex: 1 },
+    fieldNarrow: { flex: 1 },
+    fieldWide: { flex: 1.7 },
+    toggleRowCompact: { marginBottom: 8 },
+    addressChipsScroll: { marginBottom: 8, marginTop: -2 },
+    addressChipsRow: { gap: 6, paddingRight: 8 },
+    calcWithToggle: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+    toggleRowInline: { flex: 1, marginBottom: 0 },
+    calcButton: {
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.cardAlt,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    calcButtonText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
+    advancedToggle: { paddingVertical: 8, marginBottom: 2 },
+    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 13 },
     multiline: { minHeight: 70, textAlignVertical: 'top' },
-    modalActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 4 },
+    modalActions: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 2 },
   });

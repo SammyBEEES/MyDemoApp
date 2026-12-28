@@ -167,6 +167,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
   const [editQuantity, setEditQuantity] = useState('');
   const [editDistance, setEditDistance] = useState('');
   const [editShipped, setEditShipped] = useState(false);
+  const [editAdvancedOpen, setEditAdvancedOpen] = useState(false);
   const [editShipping, setEditShipping] = useState('');
   const [editTracking, setEditTracking] = useState('');
   const [editDate, setEditDate] = useState('');
@@ -236,6 +237,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
     setEditQuantity(purchase?.quantity != null ? String(purchase.quantity) : '');
     setEditDistance(purchase?.distanceDriven != null ? String(purchase.distanceDriven) : '');
     setEditShipped(Boolean(purchase?.shipped));
+    setEditAdvancedOpen(false);
     setEditShipping(purchase?.shippingCost != null ? String(purchase.shippingCost) : '');
     setEditTracking(purchase?.trackingNumber || '');
     setEditDate(formatDateInput(purchase?.purchaseDate) || todayDateInput());
@@ -705,24 +707,30 @@ export default function PurchaseDetailScreen({ route, navigation }) {
               value={editName}
               onChangeText={setEditName}
             />
-            <Text style={styles.formLabel}>Total paid (including shipping, if any)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 250"
-              placeholderTextColor={colors.muted}
-              value={editCost}
-              onChangeText={setEditCost}
-              keyboardType="numeric"
-            />
-            <Text style={styles.formLabel}>Quantity of items (optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. 40"
-              placeholderTextColor={colors.muted}
-              value={editQuantity}
-              onChangeText={setEditQuantity}
-              keyboardType="numeric"
-            />
+            <View style={styles.fieldRow}>
+              <View style={styles.fieldHalf}>
+                <Text style={styles.formLabel}>Total paid</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 250"
+                  placeholderTextColor={colors.muted}
+                  value={editCost}
+                  onChangeText={setEditCost}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={styles.fieldHalf}>
+                <Text style={styles.formLabel}>Quantity</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 40"
+                  placeholderTextColor={colors.muted}
+                  value={editQuantity}
+                  onChangeText={setEditQuantity}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
             <Text style={styles.formLabel}>Date purchased</Text>
             <DateField
               style={styles.input}
@@ -732,7 +740,7 @@ export default function PurchaseDetailScreen({ route, navigation }) {
               placeholder="Select date"
             />
             <Text style={styles.formLabel}>How you got it</Text>
-            <View style={styles.toggleRow}>
+            <View style={[styles.toggleRow, styles.toggleRowCompact]}>
               {[
                 { key: false, label: 'Picked up' },
                 { key: true, label: 'Shipped' },
@@ -755,29 +763,33 @@ export default function PurchaseDetailScreen({ route, navigation }) {
               ))}
             </View>
             {editShipped ? (
-              <>
-                <Text style={styles.formLabel}>Shipping paid (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 12"
-                  placeholderTextColor={colors.muted}
-                  value={editShipping}
-                  onChangeText={setEditShipping}
-                  keyboardType="numeric"
-                />
-                <Text style={styles.formLabel}>Tracking number (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 9400100000000000000000"
-                  placeholderTextColor={colors.muted}
-                  value={editTracking}
-                  onChangeText={setEditTracking}
-                  autoCapitalize="characters"
-                />
-              </>
+              <View style={styles.fieldRow}>
+                <View style={styles.fieldNarrow}>
+                  <Text style={styles.formLabel}>Shipping paid</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. 12"
+                    placeholderTextColor={colors.muted}
+                    value={editShipping}
+                    onChangeText={setEditShipping}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={styles.fieldWide}>
+                  <Text style={styles.formLabel}>Tracking (optional)</Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Tracking number"
+                    placeholderTextColor={colors.muted}
+                    value={editTracking}
+                    onChangeText={setEditTracking}
+                    autoCapitalize="characters"
+                  />
+                </View>
+              </View>
             ) : (
               <>
-                <Text style={styles.formLabel}>Distance driven (miles, optional)</Text>
+                <Text style={styles.formLabel}>Distance driven (mi, optional)</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. 45"
@@ -788,24 +800,39 @@ export default function PurchaseDetailScreen({ route, navigation }) {
                 />
               </>
             )}
-            <Text style={styles.formLabel}>Supplier / source (optional)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Facebook Marketplace"
-              placeholderTextColor={colors.muted}
-              value={editSupplier}
-              onChangeText={setEditSupplier}
-            />
-            <Text style={styles.formLabel}>Notes (optional)</Text>
-            <TextInput
-              style={[styles.input, styles.formMultiline]}
-              placeholder="Anything else about this lot"
-              placeholderTextColor={colors.muted}
-              value={editNotes}
-              onChangeText={setEditNotes}
-              multiline
-            />
-            <PhotoPicker photos={editPhotos} onChange={setEditPhotos} />
+            <TouchableOpacity
+              style={styles.advancedToggle}
+              onPress={() => setEditAdvancedOpen((value) => !value)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.advancedToggleText}>
+                {editAdvancedOpen
+                  ? '▾ Hide advanced (supplier, notes, photos)'
+                  : '▸ Advanced (supplier, notes, photos)'}
+              </Text>
+            </TouchableOpacity>
+            {editAdvancedOpen ? (
+              <>
+                <Text style={styles.formLabel}>Supplier / source (optional)</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. Facebook Marketplace"
+                  placeholderTextColor={colors.muted}
+                  value={editSupplier}
+                  onChangeText={setEditSupplier}
+                />
+                <Text style={styles.formLabel}>Notes (optional)</Text>
+                <TextInput
+                  style={[styles.input, styles.formMultiline]}
+                  placeholder="Anything else about this lot"
+                  placeholderTextColor={colors.muted}
+                  value={editNotes}
+                  onChangeText={setEditNotes}
+                  multiline
+                />
+                <PhotoPicker photos={editPhotos} onChange={setEditPhotos} />
+              </>
+            ) : null}
             <View style={styles.modalActions}>
               <Button title="Cancel" onPress={() => setEditVisible(false)} />
               <Button
@@ -900,9 +927,9 @@ const createStyles = (colors) =>
     modalBg: {
       flex: 1,
       backgroundColor: colors.overlay,
-      paddingTop: 60,
-      paddingHorizontal: 20,
-      paddingBottom: 20,
+      paddingTop: 28,
+      paddingHorizontal: 12,
+      paddingBottom: 16,
     },
     modal: {
       flex: 1,
@@ -910,19 +937,27 @@ const createStyles = (colors) =>
       borderRadius: 14,
       borderWidth: 1,
       borderColor: colors.border,
-      padding: 16,
+      padding: 14,
     },
-    modalTitle: { fontSize: 20, fontWeight: '700', color: colors.text, marginBottom: 4 },
+    modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text, marginBottom: 6 },
     modalHint: { color: colors.muted, marginBottom: 10 },
     modalContent: { paddingBottom: 8 },
-    formLabel: { fontWeight: '600', color: colors.text, marginBottom: 6 },
-    formMultiline: { minHeight: 70, textAlignVertical: 'top' },
+    formLabel: { fontWeight: '600', color: colors.text, marginBottom: 4, fontSize: 13 },
+    formMultiline: { minHeight: 60, textAlignVertical: 'top' },
+    fieldRow: { flexDirection: 'row', gap: 10 },
+    fieldHalf: { flex: 1 },
+    fieldNarrow: { flex: 1 },
+    fieldWide: { flex: 1.7 },
+    toggleRowCompact: { marginBottom: 8 },
+    advancedToggle: { paddingVertical: 8, marginBottom: 2 },
+    advancedToggleText: { color: colors.muted, fontWeight: '600', fontSize: 13 },
     input: {
       backgroundColor: colors.inputBg,
       borderWidth: 1,
       borderColor: colors.border,
       color: colors.text,
-      padding: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
       marginBottom: 8,
       borderRadius: 8,
     },
@@ -969,8 +1004,8 @@ const createStyles = (colors) =>
       overflow: 'hidden',
       marginBottom: 10,
     },
-    toggleOption: { flex: 1, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.card },
+    toggleOption: { flex: 1, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.card },
     toggleActive: { backgroundColor: colors.primary },
-    toggleText: { color: colors.muted, fontWeight: '700' },
+    toggleText: { color: colors.muted, fontWeight: '700', fontSize: 13 },
     toggleTextActive: { color: '#fff' },
   });
