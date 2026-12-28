@@ -588,26 +588,42 @@ export default function PurchasesScreen({ navigation }) {
                   </TouchableOpacity>
                 </View>
                 {oneWay ? (
+                  <View style={styles.fieldRow}>
+                    <View style={styles.fieldHalf}>
+                      <Text style={styles.label}>Distance (mi)</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. 45"
+                        placeholderTextColor={colors.muted}
+                        value={distance}
+                        onChangeText={setDistance}
+                        keyboardType="numeric"
+                      />
+                    </View>
+                    <View style={styles.fieldWide}>
+                      <Text style={styles.label}>Next stop (optional)</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. another pickup"
+                        placeholderTextColor={colors.muted}
+                        value={endAddress}
+                        onChangeText={setEndAddress}
+                      />
+                    </View>
+                  </View>
+                ) : (
                   <>
-                    <Text style={styles.label}>Where you went next (optional)</Text>
+                    <Text style={styles.label}>Distance driven (mi, optional)</Text>
                     <TextInput
                       style={styles.input}
-                      placeholder="Next stop, e.g. another pickup"
+                      placeholder="e.g. 45"
                       placeholderTextColor={colors.muted}
-                      value={endAddress}
-                      onChangeText={setEndAddress}
+                      value={distance}
+                      onChangeText={setDistance}
+                      keyboardType="numeric"
                     />
                   </>
-                ) : null}
-                <Text style={styles.label}>Distance driven (mi, optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 45"
-                  placeholderTextColor={colors.muted}
-                  value={distance}
-                  onChangeText={setDistance}
-                  keyboardType="numeric"
-                />
+                )}
               </>
             )}
             <PhotoPicker photos={photos} onChange={setPhotos} compact />
